@@ -1,4 +1,4 @@
-# Lumora — v5.7.0
+# Lumora — v5.8.0
 
 ![Android CI](https://github.com/engziada/Lumora/actions/workflows/android-build.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-E3A15A)
@@ -32,14 +32,16 @@ Java application with no analytics SDK. The application id stays `com.firestick.
 - **Movies**: films from 1990 on from Pluto TV's free On Demand library, in shelves: Continue
   watching, Recent releases, Trending now, New this month, Most popular, Action and adventure,
   Thrillers, Horror, Comedy, Science fiction, Crime, Romance, Drama and A24 films. Genre shelves put
-  the newest first. Each film shows its year, length, genre and rating; most have English subtitles.
+  the newest first. Every shelf keeps its newest titles at the front and moves the rest from day to
+  day, so the tab is not the same list every day; **Refresh films** under the shelves asks the
+  sources again. Each film shows its year, length, genre and rating; most have English subtitles.
   Films play with Pluto TV's ads and need no account. Lumora remembers where you stopped and shows
   the time left. The **After dark · 18+** shelf (Pluto TV's late-night films with nudity or strong
   sexual content) keeps its films hidden until the lock key is entered. They hide again whenever
   Lumora leaves the screen, including when a film starts. NC-17 films appear only on that shelf.
   Where Pluto TV does not answer, the tab shows public-domain classics from the Internet Archive
-  instead (Most watched, Film noir, Comedy, Horror, Science fiction, Westerns, Action and adventure,
-  Romance, Drama and an After dark shelf of exploitation, burlesque and nudist films).
+  instead (Recently added, Most watched, Film noir, Comedy, Horror, Science fiction, Westerns, Action
+  and adventure, Romance, Drama and an After dark shelf of exploitation, burlesque and nudist films).
 - **IPTV sources**: iptv-org, Free-TV direct streams, and the Pluto TV and Samsung TV Plus lineups
   that i.mjh.nz republishes with their schedules, merged into the same country/search/category views.
   Settings → Tools → IPTV sources turns Pluto TV (on by default), Samsung TV Plus (off by default)
