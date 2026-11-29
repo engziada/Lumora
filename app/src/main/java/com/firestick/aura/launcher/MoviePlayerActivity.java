@@ -25,6 +25,7 @@ import androidx.media3.ui.PlayerView;
 import com.firestick.aura.launcher.manager.MovieLibrary;
 import com.firestick.aura.launcher.manager.PlutoSession;
 import com.firestick.aura.launcher.manager.PreferenceManager;
+import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.model.Movie;
 import com.firestick.aura.launcher.ui.Glass;
 import com.firestick.aura.launcher.ui.RatingBadge;
@@ -78,7 +79,8 @@ public final class MoviePlayerActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.moviePlayerTitle)).setText(movie.title);
         String meta = movie.minutes > 0 ? getString(R.string.movies_minutes, movie.minutes) : "";
         meta = movie.year.isEmpty() ? meta : meta.isEmpty() ? movie.year : getString(R.string.show_channel_time, movie.year, meta);
-        ((TextView) findViewById(R.id.moviePlayerMeta)).setText(RatingBadge.append(this, meta, movie.rating));
+        TmdbScores.get(this).bind((TextView) findViewById(R.id.moviePlayerMeta), movie.title,
+                RatingBadge.append(this, meta, movie.rating));
         findViewById(R.id.moviePlayerRetry).setOnClickListener(v -> {
             if (player == null) return;
             errorPanel.setVisibility(View.GONE);
