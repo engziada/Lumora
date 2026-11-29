@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.8.2 — The age rating on every programme and film
+
+- Every programme on every guide row (the one on air and the next two) and every film card now leads with its age rating as an outlined tag: TV-14, TV-MA, PG-13, R, NC-17 and so on. It comes first, so a long title never hides it.
+- Pluto TV's own rating is used when the film has one; otherwise TMDB's US rating fills it in, for films and series alike. Ratings are kept on the device for a month.
+- The TMDB score now shows only beside the title of the focused programme at the top of the guide, and in the film details and player. Rows and cards no longer look scores up, so they load faster.
+- A title TMDB does not know is asked once per session instead of on every redraw.
+- JUnit: `TmdbScoresTest` covers US certifications for films and series and the title choice.
+
 ## 5.8.1 — A score on every film and every programme
 
 - Every film card, the film details and the player show the film's TMDB score, such as 8.4, beside its year and running time.
