@@ -1513,13 +1513,15 @@ public class MainActivity extends AppCompatActivity
                 if (shown != null && shown.id == id) updateGuideInfo();
             });
         }
-        CharSequence line = RatingBadge.fit(guideTitle, title, rating);
         TmdbScores scores = TmdbScores.get(this);
-        String score = scores.cached(title.toString());
-        if (score != null) return ScoreBadge.append(this, line, score);
-        if (!scores.enabled()) return line;
-        long channelId = channel.id;
         String wanted = title.toString();
+        String tag = rating != null && !rating.isEmpty() ? rating : scores.cert(wanted);
+        CharSequence line = RatingBadge.fit(guideTitle, title, tag);
+        String score = scores.cached(wanted);
+        if (score != null) line = ScoreBadge.append(this, line, score);
+        boolean complete = score != null && tag != null && !tag.isEmpty();
+        if (!scores.enabled() || complete || scores.settled(wanted)) return line;
+        long channelId = channel.id;
         scores.request(wanted, () -> {
             if (guideAdapter == null || currentTab != TAB_SHOWS) return;
             int at = guideAdapter.indexOf(guideFocusedId);
@@ -1730,4 +1732,4 @@ public class MainActivity extends AppCompatActivity
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
-                }
+        }
