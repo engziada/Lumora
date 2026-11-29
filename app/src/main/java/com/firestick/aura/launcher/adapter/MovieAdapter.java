@@ -17,6 +17,7 @@ import com.firestick.aura.launcher.R;
 import com.firestick.aura.launcher.manager.PreferenceManager;
 import com.firestick.aura.launcher.manager.RemoteImageLoader;
 import com.firestick.aura.launcher.manager.SoundManager;
+import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.model.Movie;
 
 import java.util.ArrayList;
@@ -192,7 +193,8 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
                 bar.setVisibility(View.GONE);
                 percent.setVisibility(View.GONE);
             }
-            meta.setText(details);
+            // The TMDB score joins the year and running time, and appears once it is looked up.
+            TmdbScores.get(context).bind(meta, movie.title, details);
             itemView.setContentDescription(details.isEmpty() ? movie.title : movie.title + ", " + details);
 
             String url = movie.thumbnail();
