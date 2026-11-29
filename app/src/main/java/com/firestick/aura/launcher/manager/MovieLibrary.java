@@ -36,13 +36,20 @@ public final class MovieLibrary {
         /** Pluto titles to read; genre shelves read more and keep the newest. */
         final int size;
         final boolean newestFirst;
+        /** Archive shelves list what was uploaded last instead of what was watched most. */
+        final boolean recentlyAdded;
 
         Shelf(String key, int title, String query, boolean mature) {
-            this(key, title, query, "", 0, false, mature);
+            this(key, title, query, "", 0, false, mature, false);
         }
 
         private Shelf(String key, int title, String query, String category, int size, boolean newestFirst,
                       boolean mature) {
+            this(key, title, query, category, size, newestFirst, mature, false);
+        }
+
+        private Shelf(String key, int title, String query, String category, int size, boolean newestFirst,
+                      boolean mature, boolean recentlyAdded) {
             this.key = key;
             this.title = title;
             this.query = query;
@@ -50,6 +57,7 @@ public final class MovieLibrary {
             this.size = size;
             this.newestFirst = newestFirst;
             this.mature = mature;
+            this.recentlyAdded = recentlyAdded;
         }
 
         static Shelf pluto(String key, int title, String category, int size, boolean newestFirst, boolean mature) {
@@ -80,6 +88,7 @@ public final class MovieLibrary {
             + " OR nudity OR nudie OR burlesque OR striptease OR \"adults only\" OR \"stag film\")"
             + " OR title:(nudist OR nudists OR nudism OR sex OR erotic OR burlesque OR striptease))";
     public static final List<Shelf> ARCHIVE_SHELVES = Collections.unmodifiableList(Arrays.asList(
+            new Shelf("fresh", R.string.movies_fresh, "", "", 0, false, false, true),
             new Shelf("popular", R.string.movies_popular, "", false),
             new Shelf("noir", R.string.movies_noir, "subject:\"film noir\"", false),
             new Shelf("comedy", R.string.movies_comedy, "subject:comedy", false),
@@ -117,14 +126,29 @@ public final class MovieLibrary {
     private static final Pattern MINUTES = Pattern.compile("(\\d+)\\s*m");
     private static final String HISTORY = "history", HIDDEN = "hidden";
     private static final int ROWS = 40, HISTORY_MAX = 12;
+    /** Titles read from a source before the day's page is cut from them. */
+    private static final int PAGE_ROWS = 120, PARSED_MAX = 240;
     /** Pluto films released before this year are left out: the tab is for recent films. */
     static final int OLDEST = 1990;
     private static final long FRESH_MS = 12L * 60L * 60L * 1000L;
+    /** How long the films in memory are trusted before the cache on disk answers again. */
+    private static final long MEMORY_MS = 30L * 60L * 1000L;
+
+    /** A shelf's films and when they were read. */
+    private static final class Cached {
+        final List<Movie> movies;
+        final long loadedAt;
+
+        Cached(List<Movie> movies, long loadedAt) {
+            this.movies = movies;
+            this.loadedAt = loadedAt;
+        }
+    }
 
     private final File dir, cacheRoot;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Map<String, List<Movie>> shelves = new HashMap<>();
+    private final Map<String, Cached> shelves = new HashMap<>();
 
     public MovieLibrary(Context context) {
         cacheRoot = context.getApplicationContext().getCacheDir();
@@ -133,34 +157,80 @@ public final class MovieLibrary {
 
     /** Calls back on the main thread with the shelf's films; empty when offline with no cache. */
     public void load(Shelf shelf, Consumer<List<Movie>> done) {
-        List<Movie> known = shelves.get(shelf.key);
-        if (known != null) {
-            done.accept(known);
+        load(shelf, false, done);
+    }
+
+    /**
+     * Asks the source again, ignoring the films already in memory and on disk. The shelf keeps the
+     * films it had when the source does not answer, so a refresh never empties a shelf.
+     */
+    public void refresh(Shelf shelf, Consumer<List<Movie>> done) {
+        load(shelf, true, done);
+    }
+
+    private void load(Shelf shelf, boolean fresh, Consumer<List<Movie>> done) {
+        long now = System.currentTimeMillis();
+        Cached known = shelves.get(shelf.key);
+        if (!fresh && known != null && now - known.loadedAt < MEMORY_MS) {
+            done.accept(known.movies);
             return;
         }
         io.execute(() -> {
             File file = new File(dir, shelf.key + ".json");
             List<Movie> movies = Collections.emptyList();
-            if (file.exists() && System.currentTimeMillis() - file.lastModified() < FRESH_MS) movies = read(file, shelf);
+            if (!fresh && file.exists() && System.currentTimeMillis() - file.lastModified() < FRESH_MS) {
+                movies = read(file, shelf);
+            }
             if (movies.isEmpty()) {
                 byte[] body = download(shelf);
-                movies = body == null ? Collections.emptyList() : parse(new String(body, StandardCharsets.UTF_8), shelf);
+                movies = body == null ? Collections.emptyList()
+                        : slice(parse(new String(body, StandardCharsets.UTF_8), shelf), shelf);
                 if (!movies.isEmpty()) Http.writeFile(file, body);
                 else if (file.exists()) movies = read(file, shelf);
             }
             List<Movie> result = movies;
+            long loadedAt = System.currentTimeMillis();
             main.post(() -> {
-                if (!result.isEmpty()) shelves.put(shelf.key, result);
+                if (!result.isEmpty()) shelves.put(shelf.key, new Cached(result, loadedAt));
                 done.accept(result);
             });
         });
     }
 
     private byte[] download(Shelf shelf) {
-        if (!shelf.isPluto()) return Http.getBounded(searchUrl(shelf, ROWS), 8000, 15000, 2 * 1024 * 1024);
+        if (!shelf.isPluto()) return Http.getBounded(searchUrl(shelf, PAGE_ROWS), 8000, 15000, 2 * 1024 * 1024);
         PlutoSession session = PlutoSession.get(cacheRoot);
         return session == null ? null : session.fetch(session.vod + "/v4/vod/categories/" + shelf.category
-                + "/items?offset=" + shelf.size + "&page=1", 4 * 1024 * 1024);
+                + "/items?offset=" + pageSize(shelf) + "&page=1", 4 * 1024 * 1024);
+    }
+
+    /** Pluto's offset parameter sets how many titles come back, so ask for more than one page. */
+    private static int pageSize(Shelf shelf) {
+        return Math.min(Math.max(shelf.size * 2, PAGE_ROWS), PARSED_MAX);
+    }
+
+    /**
+     * The page a shelf shows today: the newest titles stay at the front and the rest of the shelf
+     * moves from day to day, so a shelf he opens every day is not the same list every day.
+     */
+    static List<Movie> slice(List<Movie> movies, Shelf shelf) {
+        return daily(movies, day());
+    }
+
+    /** Days since 1970 in local time: one number per day, the same for every shelf. */
+    static long day() {
+        return java.time.LocalDate.now().toEpochDay();
+    }
+
+    static List<Movie> daily(List<Movie> movies, long day) {
+        if (movies.size() <= ROWS) return movies;
+        int head = ROWS / 2, tail = ROWS - head;
+        int room = movies.size() - head - tail;
+        int start = head + (room > 0 ? (int) Math.floorMod(day * 13, room + 1) : 0);
+        List<Movie> page = new ArrayList<>(ROWS);
+        page.addAll(movies.subList(0, head));
+        page.addAll(movies.subList(start, start + tail));
+        return page;
     }
 
     /** Finds a stream for the film; calls back on the main thread with its URL, or null. */
@@ -186,7 +256,8 @@ public final class MovieLibrary {
 
     private static List<Movie> read(File file, Shelf shelf) {
         byte[] data = Http.readFile(file);
-        return data == null ? Collections.emptyList() : parse(new String(data, StandardCharsets.UTF_8), shelf);
+        return data == null ? Collections.emptyList()
+                : slice(parse(new String(data, StandardCharsets.UTF_8), shelf), shelf);
     }
 
     static List<Movie> parse(String json, Shelf shelf) {
@@ -225,7 +296,7 @@ public final class MovieLibrary {
         }
         // Stable: films from the same year keep Pluto's order, and films with no year go last.
         if (shelf.newestFirst) movies.sort((a, b) -> b.year.compareTo(a.year));
-        return movies.size() > ROWS ? new ArrayList<>(movies.subList(0, ROWS)) : movies;
+        return movies.size() > PARSED_MAX ? new ArrayList<>(movies.subList(0, PARSED_MAX)) : movies;
     }
 
     static String plutoYear(String slug, String title) {
@@ -258,7 +329,8 @@ public final class MovieLibrary {
                 + (shelf.mature ? "" : " AND NOT " + MATURE);
         return "https://archive.org/advancedsearch.php?q=" + encode(query)
                 + "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=runtime&fl%5B%5D=description"
-                + "&sort%5B%5D=downloads+desc&rows=" + rows + "&output=json";
+                + "&sort%5B%5D=" + (shelf.recentlyAdded ? "addeddate+desc" : "downloads+desc")
+                + "&rows=" + rows + "&output=json";
     }
 
     public static List<Movie> parseSearch(String json, boolean mature) {
