@@ -41,6 +41,16 @@ public final class RatingBadge extends ReplacementSpan {
         return line;
     }
 
+    /** The rating as a tag in front of the text, so a long title that is cut short never hides it. */
+    public static CharSequence prepend(Context context, CharSequence base, String rating) {
+        String value = rating == null ? "" : rating.trim();
+        if (value.isEmpty()) return base;
+        SpannableStringBuilder line = new SpannableStringBuilder(value);
+        line.setSpan(new RatingBadge(context), 0, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (base != null && base.length() > 0) line.append("  ").append(base);
+        return line;
+    }
+
     /**
      * Like {@link #append} for a single-line view: the text is shortened with an ellipsis so the
      * view does not cut the tag off. Before the view is laid out, the text stays whole.
