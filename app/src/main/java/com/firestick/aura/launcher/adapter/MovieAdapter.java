@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.firestick.aura.launcher.R;
@@ -32,6 +33,12 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
 
         /** The viewer held OK on a film to take it off the shelves. */
         void onRemove(Movie movie);
+
+        /** Up from a film. Returns true when it moved the highlight to the shelf above. */
+        boolean onUp(Movie movie);
+
+        /** Down from a film. Returns true when it moved the highlight to the shelf below. */
+        boolean onDown(Movie movie);
     }
 
     private static final int CARD_WIDTH_DP = 162;
@@ -41,6 +48,8 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
     private final List<Movie> items = new ArrayList<>();
     /** Film ID to {position, duration} in ms, for the films to resume. */
     private Map<String, long[]> progress = Collections.emptyMap();
+    /** The film the viewer was on, so a reload can put the highlight back on it. */
+    private String focusedId;
 
     public MovieAdapter(PreferenceManager preferences, Listener listener) {
         this.preferences = preferences;
@@ -59,11 +68,66 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
         return hash;
     }
 
+    /**
+     * Replaces the films. An unchanged list is left alone, and a changed one is diffed, so the card
+     * under the D-pad is not torn down and rebuilt every time the watch history moves: a full reset
+     * detaches the focused card and the highlight disappears.
+     */
     public void setItems(List<Movie> movies, Map<String, long[]> resume) {
+        List<Movie> fresh = movies == null ? Collections.emptyList() : new ArrayList<>(movies);
+        Map<String, long[]> next = resume == null ? Collections.emptyMap() : resume;
+        if (unchanged(fresh, next)) return;
+        List<Movie> previous = new ArrayList<>(items);
+        Map<String, long[]> was = progress;
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return previous.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return fresh.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                return previous.get(oldPosition).id.equals(fresh.get(newPosition).id);
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                Movie a = previous.get(oldPosition), b = fresh.get(newPosition);
+                return same(a, b) && java.util.Arrays.equals(was.get(a.id), next.get(b.id));
+            }
+        }, true);
         items.clear();
-        items.addAll(movies);
-        progress = resume == null ? Collections.emptyMap() : resume;
-        notifyDataSetChanged();
+        items.addAll(fresh);
+        progress = next;
+        diff.dispatchUpdatesTo(this);
+    }
+
+    /** True when the shelf already shows exactly these films, in this order, at this progress. */
+    private boolean unchanged(List<Movie> fresh, Map<String, long[]> next) {
+        if (fresh.size() != items.size()) return false;
+        for (int i = 0; i < fresh.size(); i++) {
+            Movie a = items.get(i), b = fresh.get(i);
+            if (!a.id.equals(b.id) || !same(a, b)) return false;
+            if (!java.util.Arrays.equals(progress.get(a.id), next.get(b.id))) return false;
+        }
+        return true;
+    }
+
+    private static boolean same(Movie a, Movie b) {
+        return a.title.equals(b.title) && a.year.equals(b.year) && a.minutes == b.minutes
+                && a.mature == b.mature && a.rating.equals(b.rating) && a.genre.equals(b.genre)
+                && a.image.equals(b.image) && a.description.equals(b.description)
+                && a.source.equals(b.source);
+    }
+
+    /** The film the highlight is on, or null when this shelf has no focus. */
+    public String focusedId() {
+        return focusedId;
     }
 
     public int positionOf(String id) {
@@ -149,6 +213,7 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
                 frame.animate().scaleX(scale).scaleY(scale).setDuration(preferences.reducedMotion() ? 0 : 140).start();
                 title.setSelected(focused);
                 if (!focused) return;
+                focusedId = movie.id;
                 SoundManager.playFocus(v, preferences);
                 listener.onFocus(movie);
             });
@@ -160,6 +225,15 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
             itemView.setOnLongClickListener(v -> {
                 listener.onRemove(movie);
                 return true;
+            });
+            // Up and Down are answered by the tab, which knows the other shelves. The platform's
+            // own search only sees the cards a shelf has laid out, so from a card scrolled far
+            // right it found nothing below and the highlight fell out of the tab.
+            itemView.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+                if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) return listener.onDown(movie);
+                if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) return listener.onUp(movie);
+                return false;
             });
             focusRing.setVisibility(itemView.isFocused() ? View.VISIBLE : View.INVISIBLE);
             remove.setVisibility(itemView.isFocused() ? View.VISIBLE : View.GONE);
