@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.8.0 — The highlight stays where you put it, and the shelves move
+
+- Movies: the D-pad no longer loses the highlight. Up and Down walk the shelves and land on the card in the same column, so a row scrolled far right no longer drops focus to the bottom bar. Reloads update the shelves in place instead of rebuilding them, and Continue watching is placed before the first paint.
+- Movies: the shelves move from day to day. The newest films stay at the front and the rest of each shelf changes daily; Refresh films under the shelves asks the sources again. A new Recently added shelf lists the Internet Archive's newest public-domain films.
+- IPTV: channels appear at once with "Checking…" instead of waiting for a feed check, and only feeds a check has found dead are hidden. Six checks run at a time with a shorter timeout, and their results reach the list in batches instead of rebuilding it several times a second.
+- JUnit: `MovieLibraryTest` covers the daily page.
+
 ## 5.7.0 — Movie progress and removable films
 
 - Every film shows how much you watched: a progress bar and a percentage on its poster, in every shelf.
