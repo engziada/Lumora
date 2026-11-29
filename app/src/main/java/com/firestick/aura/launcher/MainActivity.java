@@ -53,6 +53,7 @@ import com.firestick.aura.launcher.manager.IptvRepository;
 import com.firestick.aura.launcher.manager.PreferenceManager;
 import com.firestick.aura.launcher.manager.QuickAccess;
 import com.firestick.aura.launcher.manager.SoundManager;
+import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.manager.WallpaperManager;
 import com.firestick.aura.launcher.model.AppCategory;
 import com.firestick.aura.launcher.model.AppModel;
@@ -65,6 +66,7 @@ import com.firestick.aura.launcher.ui.GlassMenu;
 import com.firestick.aura.launcher.ui.GuidePreview;
 import com.firestick.aura.launcher.ui.GuideText;
 import com.firestick.aura.launcher.ui.RatingBadge;
+import com.firestick.aura.launcher.ui.ScoreBadge;
 import com.firestick.aura.launcher.ui.LockPad;
 import com.firestick.aura.launcher.ui.MoviesTab;
 
@@ -1511,7 +1513,20 @@ public class MainActivity extends AppCompatActivity
                 if (shown != null && shown.id == id) updateGuideInfo();
             });
         }
-        return RatingBadge.fit(guideTitle, title, rating);
+        CharSequence line = RatingBadge.fit(guideTitle, title, rating);
+        TmdbScores scores = TmdbScores.get(this);
+        String score = scores.cached(title.toString());
+        if (score != null) return ScoreBadge.append(this, line, score);
+        if (!scores.enabled()) return line;
+        long channelId = channel.id;
+        String wanted = title.toString();
+        scores.request(wanted, () -> {
+            if (guideAdapter == null || currentTab != TAB_SHOWS) return;
+            int at = guideAdapter.indexOf(guideFocusedId);
+            IptvChannel shown = guideAdapter.get(at < 0 ? 0 : at);
+            if (shown != null && shown.id == channelId) updateGuideInfo();
+        });
+        return line;
     }
 
     /** Runs {@link #guideTick} just after the next minute starts, while the guide is on screen. */
@@ -1715,4 +1730,4 @@ public class MainActivity extends AppCompatActivity
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
-        }
+                }
