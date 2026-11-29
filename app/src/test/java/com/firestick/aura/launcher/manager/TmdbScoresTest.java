@@ -61,4 +61,41 @@ public class TmdbScoresTest {
         // A clock that moved backwards does not throw the answer away.
         assertTrue(TmdbScores.fresh("8.4", now + 60_000L, now));
     }
+
+    @Test
+    public void aFilmGetsItsUsTheatricalCertification() {
+        String json = "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\",\"type\":3}]},"
+                + "{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\"\",\"type\":1},"
+                + "{\"certification\":\"R\",\"type\":5},{\"certification\":\"PG-13\",\"type\":3}]}]}";
+        assertEquals("PG-13", TmdbScores.filmCert(json));
+    }
+
+    @Test
+    public void aFilmWithoutATheatricalDateUsesAnyUsCertification() {
+        String json = "{\"results\":[{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\"nc-17\",\"type\":4}]}]}";
+        assertEquals("NC-17", TmdbScores.filmCert(json));
+    }
+
+    @Test
+    public void aSeriesGetsItsUsContentRating() {
+        String json = "{\"results\":[{\"iso_3166_1\":\"DE\",\"rating\":\"16\"},{\"iso_3166_1\":\"US\",\"rating\":\"TV-MA\"}]}";
+        assertEquals("TV-MA", TmdbScores.showCert(json));
+    }
+
+    @Test
+    public void noUsRatingOrABrokenAnswerGivesNone() {
+        assertEquals("", TmdbScores.filmCert("{\"results\":[{\"iso_3166_1\":\"FR\",\"release_dates\":[]}]}"));
+        assertEquals("", TmdbScores.showCert("{\"results\":[]}"));
+        assertEquals("", TmdbScores.filmCert("not json"));
+        assertEquals("", TmdbScores.showCert(""));
+    }
+
+    @Test
+    public void theIdFollowsTheSameChoiceAsTheScore() {
+        String json = "{\"results\":[{\"id\":7,\"title\":\"The Matrix Reloaded\",\"vote_average\":9,\"vote_count\":900},"
+                + "{\"id\":603,\"title\":\"The Matrix\",\"vote_average\":8.2,\"vote_count\":100}]}";
+        assertEquals("603", TmdbScores.idOf(json, "The Matrix (1999)"));
+        assertEquals("7", TmdbScores.idOf(json, "Something Else"));
+        assertEquals("", TmdbScores.idOf("{\"results\":[]}", "The Matrix"));
+    }
 }
