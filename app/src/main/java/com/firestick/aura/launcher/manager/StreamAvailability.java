@@ -44,7 +44,7 @@ public final class StreamAvailability {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ThreadPoolExecutor IO = new ThreadPoolExecutor(
-            3, 3, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64));
+            6, 6, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(96));
     /** Every read and write of the results file runs here, one at a time. */
     private static final ScheduledExecutorService DISK = Executors.newSingleThreadScheduledExecutor();
     /** Results in check order, oldest first. Guards every static field below. */
@@ -246,8 +246,8 @@ public final class StreamAvailability {
             URL endpoint = new URL(url);
             if (!"https".equals(endpoint.getProtocol()) && !"http".equals(endpoint.getProtocol())) return false;
             connection = (HttpURLConnection) endpoint.openConnection();
-            connection.setConnectTimeout(4000);
-            connection.setReadTimeout(4000);
+            connection.setConnectTimeout(2500);
+            connection.setReadTimeout(2500);
             connection.setRequestProperty("Range", "bytes=0-1023");
             connection.setRequestProperty("User-Agent", "Lumora IPTV");
             for (Map.Entry<String, String> header : headers.entrySet()) connection.setRequestProperty(header.getKey(), header.getValue());
