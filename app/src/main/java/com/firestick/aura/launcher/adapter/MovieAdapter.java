@@ -188,14 +188,15 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
                 List<String> parts = new ArrayList<>(3);
                 if (!movie.year.isEmpty()) parts.add(movie.year);
                 if (movie.minutes > 0) parts.add(context.getString(R.string.movies_minutes, movie.minutes));
-                if (!movie.rating.isEmpty()) parts.add(movie.rating);
                 details = android.text.TextUtils.join(" · ", parts);
                 bar.setVisibility(View.GONE);
                 percent.setVisibility(View.GONE);
             }
-            // The TMDB score joins the year and running time, and appears once it is looked up.
-            TmdbScores.get(context).bind(meta, movie.title, details);
-            itemView.setContentDescription(details.isEmpty() ? movie.title : movie.title + ", " + details);
+            // The age rating leads the year and running time; TMDB supplies it when Pluto TV has none.
+            // The score is left to the details pane, so a card costs no score lookup.
+            TmdbScores.get(context).bindRating(meta, movie.title, details, movie.rating);
+            String spoken = movie.rating.isEmpty() ? details : movie.rating + ", " + details;
+            itemView.setContentDescription(spoken.isEmpty() ? movie.title : movie.title + ", " + spoken);
 
             String url = movie.thumbnail();
             poster.setTag(url);
