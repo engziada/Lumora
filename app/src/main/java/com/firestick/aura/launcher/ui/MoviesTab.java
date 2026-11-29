@@ -27,6 +27,7 @@ import com.firestick.aura.launcher.R;
 import com.firestick.aura.launcher.adapter.MovieAdapter;
 import com.firestick.aura.launcher.manager.MovieLibrary;
 import com.firestick.aura.launcher.manager.PreferenceManager;
+import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.manager.SoundManager;
 import com.firestick.aura.launcher.model.Movie;
 
@@ -616,7 +617,8 @@ public final class MoviesTab {
         if (at != null && at[1] > 0) {
             parts.add(activity.getString(R.string.movies_left, (int) Math.max(1L, (at[1] - at[0]) / 60_000L)));
         }
-        meta.setText(RatingBadge.append(activity, TextUtils.join(" · ", parts), movie.rating));
+        TmdbScores.get(activity).bind(meta, movie.title,
+                RatingBadge.append(activity, TextUtils.join(" · ", parts), movie.rating));
         synopsis.setText(movie.description.isEmpty() ? activity.getString(R.string.movies_no_description)
                 : movie.description);
     }
