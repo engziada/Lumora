@@ -1539,6 +1539,9 @@ public class MainActivity extends AppCompatActivity
 
     private boolean adultUnlocked, onlineScanRunning;
     private int onlineScanGeneration, offlineHidden;
+    /** Feed checks in flight at once, and how often their results reach the list. */
+    private static final int PROBE_LANES = 6;
+    private static final long PROBE_APPLY_MS = 750L;
     /** Rows a scan already tried since the list loaded; a busy checker or a full cache cannot loop on them. */
     private final java.util.Set<String> onlineAttempted = new java.util.HashSet<>();
 
@@ -1552,17 +1555,20 @@ public class MainActivity extends AppCompatActivity
             if (generation != onlineScanGeneration || isDestroyed()) return;
             onlineChecked++;
             onlinePending--;
-            if (offset + 3 < candidates.size()) scanOnline(candidates, offset + 3, generation);
+            if (offset + PROBE_LANES < candidates.size()) scanOnline(candidates, offset + PROBE_LANES, generation);
             if (onlinePending == 0) onlineScanRunning = false;
+            // Results are applied in batches: rebuilding the guide on every answer made rows move
+            // under the highlight while he was navigating.
             filterHandler.removeCallbacks(updateOnline);
-            filterHandler.postDelayed(updateOnline, 150);
+            filterHandler.postDelayed(updateOnline, PROBE_APPLY_MS);
         });
     }
 
     /**
-     * Shows the rows of the selected category that are on air. FAST rows always count as online;
-     * other rows appear once a feed check (saved for a day) finds them reachable, and unchecked
-     * rows are checked in list order. Favorites stay listed whatever their state.
+     * Shows the rows of the selected category. FAST rows always count as on air, a row a check has
+     * found dead is hidden, and a row not checked yet is listed at once as "Checking" rather than
+     * held back: on a first run the guide used to stay empty for minutes while the checks ran.
+     * Favorites stay listed whatever their state.
      */
     private void applyIptvFilters() {
         if (guideAdapter == null || !channelsLoaded) return;
@@ -1587,7 +1593,7 @@ public class MainActivity extends AppCompatActivity
                     : com.firestick.aura.launcher.manager.StreamAvailability.cached(channel);
             if (online == null && !onlineAttempted.contains(channel.url)) unchecked.add(channel);
             if (Boolean.FALSE.equals(online) && !favorites) offline++;
-            if (favorites || Boolean.TRUE.equals(online)) filtered.add(channel);
+            if (favorites || online == null || Boolean.TRUE.equals(online)) filtered.add(channel);
         }
         offlineHidden = offline;
         if (!onlineScanRunning && !unchecked.isEmpty()) {
@@ -1597,7 +1603,7 @@ public class MainActivity extends AppCompatActivity
             onlineTotal = unchecked.size();
             onlinePending = 0;
             showsView.post(() -> {
-                for (int lane = 0; lane < Math.min(3, unchecked.size()); lane++) scanOnline(unchecked, lane, generation);
+                for (int lane = 0; lane < Math.min(PROBE_LANES, unchecked.size()); lane++) scanOnline(unchecked, lane, generation);
             });
         }
         visibleChannels.clear();
@@ -1709,4 +1715,4 @@ public class MainActivity extends AppCompatActivity
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
-}
+        }
