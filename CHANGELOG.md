@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.8.1 — A score on every film and every programme
+
+- Every film card, the film details and the player show the film's TMDB score, such as 8.4, beside its year and running time.
+- Every programme in the guide shows its score beside the title: the one on air, the next two on the row, and the guide header.
+- Scores are looked up once and kept on the device: a month for a score, three days for a title TMDB does not know, and a title with fewer than 20 votes shows nothing rather than a number from a handful of people.
+- The key is compiled in from the build's environment (the repository secret in CI) and never sits in the source. A build without a key shows no scores and behaves exactly as before.
+- Also in this build, from 5.8.0: the D-pad keeps its place on the movie shelves, the shelves change daily with a new Recently added shelf and a Refresh films button, IPTV channels appear at once with "Checking…" and dead feeds are hidden, and six feed checks run at a time.
+- JUnit: `TmdbScoresTest` covers title matching, thin vote counts, broken answers and how long a kept score stands.
+
 ## 5.8.0 — The highlight stays where you put it, and the shelves move
 
 - Movies: the D-pad no longer loses the highlight. Up and Down walk the shelves and land on the card in the same column, so a row scrolled far right no longer drops focus to the bottom bar. Reloads update the shelves in place instead of rebuilding them, and Continue watching is placed before the first paint.
