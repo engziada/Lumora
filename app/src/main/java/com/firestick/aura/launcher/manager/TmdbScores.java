@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.widget.TextView;
 
 import com.firestick.aura.launcher.BuildConfig;
+import com.firestick.aura.launcher.ui.RatingBadge;
 import com.firestick.aura.launcher.ui.ScoreBadge;
 
 import org.json.JSONArray;
@@ -45,6 +46,8 @@ public final class TmdbScores {
     /** Fewer votes than this and the average is noise from a handful of people. */
     static final int MIN_VOTES = 20;
     private static final String PREFS = "tmdb_scores";
+    /** Prefix of the kept age ratings; a normalized title never holds a bar, so keys cannot clash. */
+    private static final String CERT_PREFIX = "c|";
     private static final int TIMEOUT_MS = 4000;
     private static final int MAX_BYTES = 256 * 1024;
     /** Lookups in flight at once; the guide asks for dozens of titles at a time. */
@@ -58,6 +61,10 @@ public final class TmdbScores {
     /** Normalized title to score, or to "" when TMDB knows no such film. */
     private final Map<String, String> memory = new ConcurrentHashMap<>();
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+    /** Normalized title to its US age rating such as "TV-14", or to "" when TMDB lists none. */
+    private final Map<String, String> certs = new ConcurrentHashMap<>();
+    /** Titles already looked up in this session, so a title TMDB lacks is not asked for again. */
+    private final Set<String> looked = ConcurrentHashMap.newKeySet();
     /** Views waiting on a lookup, so the badge can appear without rebinding the row. */
     private final Map<TextView, Bound> bound = new WeakHashMap<>();
     private final boolean enabled;
@@ -65,10 +72,13 @@ public final class TmdbScores {
     private static final class Bound {
         final String key;
         final CharSequence base;
+        /** True for a view that gets the score; false for one that gets the age rating in front. */
+        final boolean score;
 
-        Bound(String key, CharSequence base) {
+        Bound(String key, CharSequence base, boolean score) {
             this.key = key;
             this.base = base;
+            this.score = score;
         }
     }
 
@@ -119,35 +129,83 @@ public final class TmdbScores {
         return age < (score.isEmpty() ? MISS_MS : HIT_MS);
     }
 
-    /** Looks the title up when it is not known yet, then runs {@code done} on the main thread. */
+    /**
+     * The US age rating such as "TV-14" or "PG-13", or null while it is unknown or TMDB lists none.
+     * Never blocks.
+     */
+    public String cert(String title) {
+        if (!enabled) return null;
+        String key = key(title);
+        if (key.isEmpty()) return null;
+        String hit = certs.get(key);
+        if (hit == null) {
+            String kept = prefs.getString(CERT_PREFIX + key, null);
+            if (kept == null) return null;
+            int cut = kept.lastIndexOf('|');
+            if (cut < 0) return null;
+            long at;
+            try {
+                at = Long.parseLong(kept.substring(cut + 1));
+            } catch (NumberFormatException bad) {
+                return null;
+            }
+            String rating = kept.substring(0, cut);
+            if (!fresh(rating, at, System.currentTimeMillis())) return null;
+            hit = rating;
+            certs.put(key, hit);
+        }
+        return hit.isEmpty() ? null : hit;
+    }
+
+    /** True once this title has been looked up, whether or not TMDB knew it. */
+    public boolean settled(String title) {
+        return looked.contains(key(title));
+    }
+
+    /**
+     * Looks the title's score and age rating up when they are not known yet, then runs
+     * {@code done} on the main thread once an answer has arrived.
+     */
     public void request(String title, Runnable done) {
         if (!enabled) return;
         String key = key(title);
         if (key.isEmpty()) return;
-        if (memory.containsKey(key)) {
-            if (done != null) main.post(done);
+        if (looked.contains(key)) return;
+        if (memory.containsKey(key) && certs.containsKey(key)) {
+            looked.add(key);
             return;
         }
         if (!inFlight.add(key)) return;
         final String query = title.trim();
         try {
             worker.execute(() -> {
-                String score = "";
+                String score = "", cert = "";
+                boolean answered = false;
                 try {
-                    score = fetch(query);
+                    String[] found = fetch(query);
+                    score = found[0];
+                    cert = found[1];
+                    answered = true;
                 } catch (IOException | RuntimeException offline) {
                     // Left unknown; the next look at this row tries again.
                     score = "";
+                    cert = "";
                 } finally {
                     inFlight.remove(key);
                 }
+                long now = System.currentTimeMillis();
                 if (!score.isEmpty()) {
                     memory.put(key, score);
-                    prefs.edit().putString(key, score + "|" + System.currentTimeMillis()).apply();
+                    prefs.edit().putString(key, score + "|" + now).apply();
                 }
-                final String found = score;
+                if (answered) {
+                    certs.put(key, cert);
+                    looked.add(key);
+                    prefs.edit().putString(CERT_PREFIX + key, cert + "|" + now).apply();
+                }
+                final String foundScore = score, foundCert = cert;
                 main.post(() -> {
-                    applyBound(key, found);
+                    applyBound(key, foundScore, foundCert);
                     if (done != null) done.run();
                 });
             });
@@ -170,7 +228,7 @@ public final class TmdbScores {
             return;
         }
         view.setText(base);
-        bound.put(view, new Bound(key, base));
+        bound.put(view, new Bound(key, base, true));
         request(title, null);
     }
 
@@ -180,15 +238,49 @@ public final class TmdbScores {
         return score == null ? base : ScoreBadge.append(context, base, score);
     }
 
-    private void applyBound(String key, String score) {
-        if (score.isEmpty() || bound.isEmpty()) return;
+    /**
+     * Sets {@code base} on the view with its age rating as a tag in front: {@code given} when the
+     * source already rated the title, else TMDB's rating, which appears as soon as it is looked up.
+     * No score is drawn here, so a row or a card costs no score lookup of its own.
+     */
+    public void bindRating(TextView view, String title, CharSequence base, String given) {
+        if (view == null) return;
+        String own = given == null ? "" : given.trim();
+        if (!own.isEmpty()) {
+            bound.remove(view);
+            view.setText(RatingBadge.prepend(view.getContext(), base, own));
+            return;
+        }
+        String key = key(title);
+        String cert = cert(title);
+        if (cert != null) {
+            bound.remove(view);
+            view.setText(RatingBadge.prepend(view.getContext(), base, cert));
+            return;
+        }
+        view.setText(base);
+        if (!enabled || key.isEmpty() || looked.contains(key)) {
+            bound.remove(view);
+            return;
+        }
+        bound.put(view, new Bound(key, base, false));
+        request(title, null);
+    }
+
+    private void applyBound(String key, String score, String cert) {
+        if (bound.isEmpty()) return;
         List<TextView> ready = new ArrayList<>();
         for (Map.Entry<TextView, Bound> entry : bound.entrySet()) {
             if (entry.getValue().key.equals(key)) ready.add(entry.getKey());
         }
         for (TextView view : ready) {
             Bound state = bound.remove(view);
-            if (state != null) view.setText(ScoreBadge.append(view.getContext(), state.base, score));
+            if (state == null) continue;
+            if (state.score) {
+                if (!score.isEmpty()) view.setText(ScoreBadge.append(view.getContext(), state.base, score));
+            } else if (!cert.isEmpty()) {
+                view.setText(RatingBadge.prepend(view.getContext(), state.base, cert));
+            }
         }
     }
 
@@ -200,15 +292,34 @@ public final class TmdbScores {
         return flat.length() > 80 ? flat.substring(0, 80).trim() : flat;
     }
 
-    private String fetch(String title) throws IOException {
+    private static final String API = "https://api.themoviedb.org/3/";
+
+    /** The score and the US age rating of a title, each "" when unknown. */
+    private String[] fetch(String title) throws IOException {
         String query = URLEncoder.encode(title, "UTF-8");
-        String score = best(read("https://api.themoviedb.org/3/search/movie?api_key=" + BuildConfig.TMDB_KEY
-                + "&language=en-US&query=" + query), title);
-        if (score.isEmpty()) {
-            score = best(read("https://api.themoviedb.org/3/search/tv?api_key=" + BuildConfig.TMDB_KEY
-                    + "&language=en-US&query=" + query), title);
+        String movies = read(API + "search/movie?api_key=" + BuildConfig.TMDB_KEY + "&language=en-US&query=" + query);
+        String score = best(movies, title);
+        String id = idOf(movies, title);
+        boolean show = false;
+        if (score.isEmpty() || id.isEmpty()) {
+            String shows = read(API + "search/tv?api_key=" + BuildConfig.TMDB_KEY + "&language=en-US&query=" + query);
+            String showScore = best(shows, title);
+            String showId = idOf(shows, title);
+            if (score.isEmpty() && !showScore.isEmpty()) {
+                score = showScore;
+                id = showId;
+                show = true;
+            } else if (id.isEmpty()) {
+                id = showId;
+                show = !showId.isEmpty();
+            }
         }
-        return score;
+        String cert = "";
+        if (!id.isEmpty()) {
+            cert = show ? showCert(read(API + "tv/" + id + "/content_ratings?api_key=" + BuildConfig.TMDB_KEY))
+                    : filmCert(read(API + "movie/" + id + "/release_dates?api_key=" + BuildConfig.TMDB_KEY));
+        }
+        return new String[]{score, cert};
     }
 
     private static String read(String address) throws IOException {
@@ -217,7 +328,9 @@ public final class TmdbScores {
             link.setConnectTimeout(TIMEOUT_MS);
             link.setReadTimeout(TIMEOUT_MS);
             link.setRequestProperty("Accept", "application/json");
-            if (link.getResponseCode() != 200) return "";
+            int code = link.getResponseCode();
+            if (code == 429 || code >= 500) throw new IOException("TMDB answered " + code);
+            if (code != 200) return "";
             try (InputStream in = link.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
@@ -260,6 +373,79 @@ public final class TmdbScores {
         }
     }
 
+    /**
+     * The TMDB id of the title a search answer is about: the first result whose title matches once
+     * normalized, even with few votes, else the best voted result. "" when there is none.
+     */
+    static String idOf(String json, String title) {
+        if (json == null || json.isEmpty()) return "";
+        String wanted = key(title);
+        try {
+            JSONArray results = new JSONObject(json).optJSONArray("results");
+            if (results == null) return "";
+            long fallback = 0;
+            double top = 0;
+            for (int i = 0; i < results.length(); i++) {
+                JSONObject film = results.optJSONObject(i);
+                if (film == null) continue;
+                long id = film.optLong("id", 0);
+                if (id <= 0) continue;
+                String name = film.optString("title", film.optString("name", ""));
+                if (key(name).equals(wanted)) return String.valueOf(id);
+                double average = film.optDouble("vote_average", 0);
+                if (film.optInt("vote_count", 0) >= MIN_VOTES && average > top) {
+                    top = average;
+                    fallback = id;
+                }
+            }
+            return fallback > 0 ? String.valueOf(fallback) : "";
+        } catch (org.json.JSONException broken) {
+            return "";
+        }
+    }
+
+    /** The US certification of a film's release dates, such as "PG-13"; the theatrical one wins. */
+    static String filmCert(String json) {
+        if (json == null || json.isEmpty()) return "";
+        try {
+            JSONArray countries = new JSONObject(json).optJSONArray("results");
+            for (int i = 0; countries != null && i < countries.length(); i++) {
+                JSONObject country = countries.optJSONObject(i);
+                if (country == null || !"US".equals(country.optString("iso_3166_1"))) continue;
+                JSONArray dates = country.optJSONArray("release_dates");
+                String any = "";
+                for (int j = 0; dates != null && j < dates.length(); j++) {
+                    JSONObject date = dates.optJSONObject(j);
+                    if (date == null) continue;
+                    String rating = ProgramRatings.clean(date.optString("certification"));
+                    if (rating.isEmpty()) continue;
+                    if (date.optInt("type", 0) == 3) return rating;
+                    if (any.isEmpty()) any = rating;
+                }
+                return any;
+            }
+            return "";
+        } catch (org.json.JSONException broken) {
+            return "";
+        }
+    }
+
+    /** The US content rating of a series, such as "TV-MA". */
+    static String showCert(String json) {
+        if (json == null || json.isEmpty()) return "";
+        try {
+            JSONArray countries = new JSONObject(json).optJSONArray("results");
+            for (int i = 0; countries != null && i < countries.length(); i++) {
+                JSONObject country = countries.optJSONObject(i);
+                if (country == null || !"US".equals(country.optString("iso_3166_1"))) continue;
+                return ProgramRatings.clean(country.optString("rating"));
+            }
+            return "";
+        } catch (org.json.JSONException broken) {
+            return "";
+        }
+    }
+
     /** 8.437 as "8.4"; a whole number keeps one decimal so the badge does not jitter. */
     static String format(double average) {
         if (average <= 0) return "";
@@ -269,6 +455,8 @@ public final class TmdbScores {
     /** Drops the kept answers, for the tests and for a change of key. */
     void clearMemory() {
         memory.clear();
+        certs.clear();
+        looked.clear();
         new HashSet<>(bound.keySet()).forEach(bound::remove);
         prefs.edit().clear().apply();
     }
