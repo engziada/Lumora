@@ -1,4 +1,4 @@
-# Lumora — v5.8.0
+# Lumora — v5.8.1
 
 ![Android CI](https://github.com/engziada/Lumora/actions/workflows/android-build.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-E3A15A)
@@ -21,7 +21,9 @@ Java application with no analytics SDK. The application id stays `com.firestick.
   once its feed answers. Results stay on the device (working feeds for 24 hours, failed ones for
   12 hours), so later visits check only new or expired channels. Favorites lists every favorite, and
   Refresh forgets the results and checks again. The program's rating (such as TV-14 or PG-13) shows
-  beside its title in the header and in the player when Pluto TV or Samsung TV Plus publishes one.
+  beside its title in the header and in the player when Pluto TV or Samsung TV Plus publishes one,
+  and its TMDB score (such as 8.4) shows beside the title of the programme on air, the next two
+  programmes on the row, and the header.
   Country/name filters, favorites, an alphabetical country jump column and automatic alternate-feed
   fallback remain. Player controls include channel switching, audio, subtitles, picture size and the
   current/next guide of Pluto TV and Samsung TV Plus channels.
@@ -264,8 +266,14 @@ Build validation: `gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndr
 The focus/lifecycle instrumentation remains available; actual playback and rotation require online
 player telemetry and device observation rather than static title assertions.
 
-**Movie posters:** TVmaze covers TV and streaming series only. Film posters would need TMDB, which
-requires a free account and API key; it is not integrated. The Movies tab shows Pluto TV's own
+**Scores and the TMDB key:** scores come from TMDB, which is free for personal use and needs an API
+key. The key is never in the source: CI passes the `TMDB_API_KEY` repository secret to the build and
+Gradle compiles it into `BuildConfig.TMDB_KEY`. A local build takes it from the `TMDB_API_KEY`
+environment variable or from `tmdb.api.key` in `local.properties`. Without a key every lookup answers
+"unknown", no badge is drawn, and nothing else changes. The key is recoverable from a released APK,
+which is worth knowing and low risk for a free key that can be regenerated.
+
+**Movie posters:** TVmaze covers TV and streaming series only. The Movies tab shows Pluto TV's own
 posters, or the Internet Archive's thumbnails when it falls back to the archive.
 
 ## Launcher icon on Fire TV
