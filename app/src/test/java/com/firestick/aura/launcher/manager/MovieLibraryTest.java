@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import static org.junit.Assert.*;
 
 public class MovieLibraryTest {
@@ -156,6 +157,27 @@ public class MovieLibraryTest {
         assertTrue(late.get(2).mature);
         assertTrue(MovieLibrary.parsePluto("not json",
                 MovieLibrary.Shelf.pluto("x", 0, "c", 1, false, false)).isEmpty());
+    }
+
+    @Test public void everyShelfKeepsItsNewestFilmsAndMovesTheRestFromDayToDay() {
+        List<Movie> all = new java.util.ArrayList<>();
+        for (int i = 0; i < 100; i++) all.add(film("film" + i));
+
+        List<Movie> today = MovieLibrary.daily(all, 20_000);
+        assertEquals("A shelf is one page", 40, today.size());
+        assertEquals("The newest films stay at the front", "film0", today.get(0).id);
+        assertEquals("film19", today.get(19).id);
+
+        List<Movie> tomorrow = MovieLibrary.daily(all, 20_001);
+        assertEquals(40, tomorrow.size());
+        for (int i = 0; i < 20; i++) assertEquals("The head does not move", today.get(i).id, tomorrow.get(i).id);
+        assertNotEquals("The rest of the shelf moves", today.get(20).id, tomorrow.get(20).id);
+
+        assertEquals("The same day gives the same shelf", today.get(20).id, MovieLibrary.daily(all, 20_000).get(20).id);
+        assertEquals("A short shelf is shown whole", 12, MovieLibrary.daily(all.subList(0, 12), 20_000).size());
+        Set<String> seen = new HashSet<>();
+        for (long day = 20_000; day < 20_010; day++) seen.add(MovieLibrary.daily(all, day).get(20).id);
+        assertTrue("Ten days are not one page", seen.size() > 3);
     }
 
     @Test public void plutoFilmsSurviveTheResumeList() {
