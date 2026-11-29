@@ -5,10 +5,26 @@ plugins {
 // CI (main branch) provides the release keystore and the run number; local builds get neither.
 def ciRunNumber = System.getenv('GITHUB_RUN_NUMBER')
 def releaseKeystore = System.getenv('LUMORA_KEYSTORE_FILE')
+// The TMDB key is compiled in, never committed: CI passes the repository secret, and a local
+// build can set TMDB_API_KEY or put tmdb.api.key in local.properties.
+def tmdbKey = System.getenv('TMDB_API_KEY')
+if (!tmdbKey) {
+    def local = rootProject.file('local.properties')
+    if (local.exists()) {
+        def props = new Properties()
+        local.withInputStream { props.load(it) }
+        tmdbKey = props.getProperty('tmdb.api.key')
+    }
+}
+tmdbKey = tmdbKey ?: ''
 
 android {
     namespace 'com.firestick.aura.launcher'
     compileSdk 34
+    buildFeatures {
+        // BuildConfig.TMDB_KEY carries the score key into the app.
+        buildConfig true
+    }
 
     defaultConfig {
         applicationId 'com.firestick.aura.launcher'
@@ -18,7 +34,8 @@ android {
         // Every CI build is newer than the last, which the in-app updater relies on.
         // The 1100 base also advances beyond devices reporting legacy build 1085.
         versionCode ciRunNumber ? 1100 + ciRunNumber.toInteger() : 10
-        versionName '5.8.0'
+        versionName '5.8.1'
+        buildConfigField 'String', 'TMDB_KEY', '"' + tmdbKey + '"'
         // Shown in Settings > About.
         resValue 'string', 'build_date', new java.text.SimpleDateFormat('yyyy-MM-dd').format(new Date())
     }
