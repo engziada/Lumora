@@ -292,7 +292,7 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
             int onAir = schedule == null ? -1 : schedule.indexAt(now);
             String title = onAir < 0 ? "" : schedule.title(onAir);
             if (title.isEmpty()) nowTitle.setText(channel.name);
-            else scores().bind(nowTitle, title, title);
+            else scores().bindRating(nowTitle, title, title, "");
             if (onAir < 0) {
                 nowMeta.setText(R.string.guide_live);
             } else {
@@ -317,7 +317,7 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
             cell.setVisibility(View.VISIBLE);
             time.setText(GuideText.time(clock(context), schedule.start(index)));
             String name = schedule.title(index);
-            scores().bind(title, name, name);
+            scores().bindRating(title, name, name, "");
         }
 
         /** TMDB scores for the programme titles, kept per app rather than per row. */
