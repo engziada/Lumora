@@ -24,6 +24,7 @@ import com.firestick.aura.launcher.manager.PreferenceManager;
 import com.firestick.aura.launcher.manager.RemoteImageLoader;
 import com.firestick.aura.launcher.manager.SoundManager;
 import com.firestick.aura.launcher.manager.StreamAvailability;
+import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.model.IptvChannel;
 import com.firestick.aura.launcher.ui.GuideText;
 import com.firestick.aura.launcher.ui.Monogram;
@@ -185,6 +186,7 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
         /** Feed check of a non-FAST row: not answered yet, then true, false or null (skipped). */
         private boolean checked;
         private Boolean reachable;
+        private TmdbScores scores;
 
         Holder(View view) {
             super(view);
@@ -289,7 +291,8 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
             FastGuide.Schedule schedule = FastGuide.schedule(channel.channelId);
             int onAir = schedule == null ? -1 : schedule.indexAt(now);
             String title = onAir < 0 ? "" : schedule.title(onAir);
-            nowTitle.setText(title.isEmpty() ? channel.name : title);
+            if (title.isEmpty()) nowTitle.setText(channel.name);
+            else scores().bind(nowTitle, title, title);
             if (onAir < 0) {
                 nowMeta.setText(R.string.guide_live);
             } else {
@@ -313,7 +316,14 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
             }
             cell.setVisibility(View.VISIBLE);
             time.setText(GuideText.time(clock(context), schedule.start(index)));
-            title.setText(schedule.title(index));
+            String name = schedule.title(index);
+            scores().bind(title, name, name);
+        }
+
+        /** TMDB scores for the programme titles, kept per app rather than per row. */
+        private TmdbScores scores() {
+            if (scores == null) scores = TmdbScores.get(itemView.getContext());
+            return scores;
         }
 
         /** "● Reachable  ·  News", with the feed state in its color. */
