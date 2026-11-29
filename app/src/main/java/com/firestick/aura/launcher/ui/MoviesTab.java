@@ -72,7 +72,8 @@ public final class MoviesTab {
     private final RecyclerView.RecycledViewPool pool = new RecyclerView.RecycledViewPool();
     private final List<Section> sections = new ArrayList<>();
     private Section resume, mature;
-    private TextView credit;
+    private Section aligned;
+    private TextView credit, refreshPill;
     private Map<String, long[]> progress = new HashMap<>();
     private String resumePrint = "";
     private Dialog opening;
@@ -80,7 +81,7 @@ public final class MoviesTab {
     private Movie describedMovie;
     /** Pluto TV first; the archive's shelves when no Pluto shelf loads. */
     private List<MovieLibrary.Shelf> source = MovieLibrary.PLUTO_SHELVES;
-    private boolean built, loaded, unlocked, released, described, describedMature;
+    private boolean built, loaded, unlocked, released, described, describedMature, refreshing;
     private int generation, pending, openRequest;
     private long unlockedAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -115,11 +116,15 @@ public final class MoviesTab {
     }
 
     /** The shelf in focus moves to the top of the list, so its heading always shows above it. */
-    private void align(View section) {
-        int y = section.getTop();
+    private void align(Section section) {
+        if (section == aligned) return;
+        aligned = section;
+        int y = section.root.getTop();
         if (scroll.getScrollY() == y) return;
-        if (preferences.reducedMotion()) scroll.scrollTo(0, y);
-        else scroll.smoothScrollTo(0, y);
+        // Instant, not smooth: a scroll still animating when the next key arrives is measured
+        // against geometry that is on its way somewhere else, which is what made the highlight
+        // land on a different card than the one pressed.
+        scroll.scrollTo(0, y);
     }
 
     /**
@@ -197,6 +202,7 @@ public final class MoviesTab {
     private void build() {
         built = true;
         loaded = false;
+        aligned = null;
         int request = ++generation;
         shelves.removeAllViews();
         sections.clear();
@@ -220,10 +226,47 @@ public final class MoviesTab {
         credit.setPadding(dp(40), dp(10), dp(40), dp(6));
         credit.setVisibility(View.GONE);
         shelves.addView(credit);
+        addRefreshPill();
         setStatus(R.string.movies_loading);
+        // Continue watching is placed before the first paint, so the shelves below it are not
+        // pushed down under the viewer's finger when the watch history arrives.
+        refreshResume();
         // Every view exists first: a shelf already in memory answers at once.
         pending = load.size();
         for (Section section : load) library.load(section.shelf, movies -> filled(request, section, movies));
+    }
+
+    /** A focus stop under the shelves: asks every source again and keeps the films on screen. */
+    private void addRefreshPill() {
+        TextView pill = new TextView(activity, null, 0, R.style.Lumora_Eyebrow);
+        pill.setText(R.string.movies_refresh);
+        pill.setTextColor(ContextCompat.getColor(activity, R.color.nova_text));
+        pill.setBackgroundResource(R.drawable.bg_glass_pill);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(16), 0, dp(16), 0);
+        pill.setFocusable(true);
+        pill.setClickable(true);
+        pill.setOnFocusChangeListener((view, focused) -> {
+            view.animate().scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f)
+                    .setDuration(preferences.reducedMotion() ? 0 : 120).start();
+            if (!focused) return;
+            SoundManager.playFocus(view, preferences);
+            eyebrow.setText(R.string.nav_movies_tab);
+            title.setText(R.string.movies_refresh_title);
+            meta.setText(R.string.movies_refresh_meta);
+            synopsis.setText(R.string.movies_refresh_body);
+        });
+        pill.setOnClickListener(view -> {
+            SoundManager.playClick(view, preferences);
+            refreshFilms();
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38));
+        params.setMarginStart(dp(40));
+        params.topMargin = dp(8);
+        params.bottomMargin = dp(16);
+        shelves.addView(pill, params);
+        refreshPill = pill;
     }
 
     private void filled(int request, Section section, List<Movie> movies) {
@@ -237,9 +280,12 @@ public final class MoviesTab {
                 status.setVisibility(View.GONE);
                 credit.setVisibility(View.VISIBLE);
                 mature.root.setVisibility(View.VISIBLE);
-                resumePrint = "";
                 refreshResume();
             }
+        }
+        if (pending == 0 && loaded && refreshing) {
+            refreshing = false;
+            status.setVisibility(View.GONE);
         }
         if (pending == 0 && !loaded) {
             if (source == MovieLibrary.PLUTO_SHELVES) {
@@ -277,7 +323,7 @@ public final class MoviesTab {
         MovieAdapter adapter = new MovieAdapter(preferences, new MovieAdapter.Listener() {
             @Override public void onFocus(Movie movie) {
                 describe(self[0].name, movie);
-                align(root);
+                align(self[0]);
             }
 
             @Override public void onPlay(Movie movie) {
@@ -287,6 +333,14 @@ public final class MoviesTab {
             @Override public void onRemove(Movie movie) {
                 Glass.info(activity, movie.title, activity.getString(R.string.movies_remove_body), null,
                         activity.getString(R.string.movies_remove), () -> remove(self[0], movie));
+            }
+
+            @Override public boolean onUp(Movie movie) {
+                return moveSection(self[0], -1);
+            }
+
+            @Override public boolean onDown(Movie movie) {
+                return moveSection(self[0], 1);
             }
         });
         list.setAdapter(adapter);
@@ -312,7 +366,7 @@ public final class MoviesTab {
                     .setDuration(preferences.reducedMotion() ? 0 : 120).start();
             if (!focused) return;
             SoundManager.playFocus(view, preferences);
-            align(section.root);
+            align(section);
             described = true;
             describedMature = false;
             describedMovie = null;
@@ -373,7 +427,7 @@ public final class MoviesTab {
     private void refreshResume() {
         if (resume == null) return;
         Set<String> hidden = MovieLibrary.hidden(store);
-        String print = MovieLibrary.historyText(store) + hidden + unlocked + loaded;
+        String print = MovieLibrary.historyText(store) + hidden + unlocked;
         if (print.equals(resumePrint)) return;
         resumePrint = print;
         Map<String, long[]> next = new HashMap<>();
@@ -384,18 +438,108 @@ public final class MoviesTab {
             next.put(entry.movie.id, new long[]{entry.position, entry.duration});
         }
         progress = next;
+        boolean showed = resume.root.getVisibility() == View.VISIBLE;
+        final int before = showed ? resume.root.getHeight() : 0;
         resume.adapter.setItems(movies, next);
-        resume.root.setVisibility(loaded && !movies.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean show = !movies.isEmpty();
+        resume.root.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (loaded) {
+            // The row came or went above the shelves: hold the page still so nothing moves under
+            // the viewer while he is reading a shelf.
+            resume.root.post(() -> {
+                int delta = (show ? resume.root.getHeight() : 0) - before;
+                if (delta != 0) scroll.scrollBy(0, delta);
+            });
+        }
         for (Section section : sections) if (section != resume) shelf(section, hidden);
         // The header shows the time left too; after a film it is out of date.
         if (describedMovie != null) describe(describedShelf, describedMovie);
+    }
+
+    /**
+     * Moves the highlight to the next shelf up or down, landing on the card nearest the focused
+     * one's column and remembering that column per shelf, so Up comes back to where he left.
+     */
+    private boolean moveSection(Section from, int step) {
+        int index = sections.indexOf(from);
+        if (index < 0) return false;
+        int column = focusedColumn(from);
+        for (int i = index + step; i >= 0 && i < sections.size(); i += step) {
+            Section next = sections.get(i);
+            if (next.root.getVisibility() != View.VISIBLE || next.list.getVisibility() != View.VISIBLE) continue;
+            if (next.adapter.getItemCount() == 0) continue;
+            focusColumn(next, column);
+            return true;
+        }
+        if (step > 0 && refreshPill != null && refreshPill.getVisibility() == View.VISIBLE) {
+            refreshPill.requestFocus();
+            return true;
+        }
+        return false;
+    }
+
+    /** The x on screen of the card in focus, or the left edge of the shelf when it has none. */
+    private int focusedColumn(Section section) {
+        View focused = activity.getCurrentFocus();
+        if (focused != null && inside(focused, section.list)) {
+            int[] at = new int[2];
+            focused.getLocationOnScreen(at);
+            return at[0];
+        }
+        return section.list.getPaddingLeft() + dp(8);
+    }
+
+    private static boolean inside(View view, View parent) {
+        for (View at = view; at != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
+            if (at == parent) return true;
+        }
+        return false;
+    }
+
+    /** Focuses the laid-out card of {@code next} closest to {@code screenX}, scrolling it into view. */
+    private void focusColumn(Section next, int screenX) {
+        View best = null;
+        int bestGap = Integer.MAX_VALUE;
+        int[] at = new int[2];
+        for (int i = 0; i < next.list.getChildCount(); i++) {
+            View child = next.list.getChildAt(i);
+            child.getLocationOnScreen(at);
+            int gap = Math.abs(at[0] - screenX);
+            if (gap < bestGap) {
+                bestGap = gap;
+                best = child;
+            }
+        }
+        if (best != null && best.requestFocus()) return;
+        focusAt(next.list, 0);
+    }
+
+    /** Asks every shelf's source again; the films on screen stay until new ones arrive. */
+    private void refreshFilms() {
+        if (released || !built || !loaded) return;
+        int request = ++generation;
+        pending = 0;
+        for (Section section : sections) {
+            if (section == resume || section == mature && !unlocked) continue;
+            pending++;
+            library.refresh(section.shelf, movies -> filled(request, section, movies));
+        }
+        if (pending == 0) return;
+        refreshing = true;
+        setStatus(R.string.movies_refreshing);
     }
 
     /** Shows a shelf's films without the hidden and finished ones, each with how far it was watched. */
     private void shelf(Section section, Set<String> hidden) {
         if (section.movies.isEmpty() || section == mature && !unlocked) return;
         List<Movie> shown = MovieLibrary.visible(section.movies, hidden);
+        boolean hadFocus = section.list.hasFocus();
+        String focused = section.adapter.focusedId();
         section.adapter.setItems(shown, progress);
+        if (hadFocus && !section.list.hasFocus() && focused != null) {
+            int at = section.adapter.positionOf(focused);
+            if (at >= 0) restoreFocus(section.list, at);
+        }
         if (section == mature) {
             section.list.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
             section.pill.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
@@ -431,6 +575,15 @@ public final class MoviesTab {
     private void focusAt(RecyclerView list, int index) {
         list.scrollToPosition(index);
         list.post(() -> {
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(index);
+            if (holder != null) holder.itemView.requestFocus();
+        });
+    }
+
+    /** Puts the highlight back on a film after a reload, unless something else already has it. */
+    private void restoreFocus(RecyclerView list, int index) {
+        list.post(() -> {
+            if (released || activity.getCurrentFocus() != null) return;
             RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(index);
             if (holder != null) holder.itemView.requestFocus();
         });
