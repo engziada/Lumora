@@ -344,8 +344,9 @@
     <string name="nav_movies_tab">Movies</string>
     <string name="movies_intro_title">Recent films, free to watch</string>
     <string name="movies_intro_meta">Pluto TV On Demand · Free with ads · No account</string>
-    <string name="movies_intro_body">Films from 1990 on from Pluto TV\'s free On Demand library, newest first. Most have English subtitles. Pick one to start; Lumora remembers where you stopped. Where Pluto TV is not available, public-domain classics from the Internet Archive show instead.</string>
+    <string name="movies_intro_body">Films from 1990 on from Pluto TV\'s free On Demand library, newest first. The newest titles stay at the front and the rest of every shelf moves from day to day. Most have English subtitles. Pick one to start; Lumora remembers where you stopped. Where Pluto TV is not available, public-domain classics from the Internet Archive show instead.</string>
     <string name="movies_continue">Continue watching</string>
+    <string name="movies_fresh">Recently added</string>
     <string name="movies_popular">Most watched</string>
     <string name="movies_recent">Recent releases</string>
     <string name="movies_trending">Trending now</string>
@@ -369,6 +370,11 @@
     <string name="movies_unlock">Enter your lock key to show films for grown-ups.</string>
     <string name="movies_unlock_pill">Enter lock key to show these films</string>
     <string name="movies_loading">Loading films…</string>
+    <string name="movies_refresh">Refresh films</string>
+    <string name="movies_refreshing">Refreshing films…</string>
+    <string name="movies_refresh_title">Fresh films, every day</string>
+    <string name="movies_refresh_meta">New titles each day · Free with ads</string>
+    <string name="movies_refresh_body">The shelves keep the newest films at the front and move the rest from day to day, so there is always something you have not seen. Press OK to ask the sources for new films now.</string>
     <string name="movies_offline">Films could not be loaded. Check the connection, then open Movies again.</string>
     <string name="movies_shelf_failed">These films could not be loaded. Try again later.</string>
     <string name="movies_opening">Getting the film ready…</string>
