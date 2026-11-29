@@ -104,12 +104,15 @@ jobs:
 
       - name: Assemble release
         env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           LUMORA_KEYSTORE_PASSWORD: ${{ secrets.LUMORA_KEYSTORE_PASSWORD }}
           LUMORA_KEY_ALIAS: ${{ secrets.LUMORA_KEY_ALIAS }}
           LUMORA_KEY_PASSWORD: ${{ secrets.LUMORA_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Assemble debug
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Show APK
