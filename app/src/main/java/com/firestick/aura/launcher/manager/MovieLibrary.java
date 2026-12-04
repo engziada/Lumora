@@ -150,9 +150,25 @@ public final class MovieLibrary {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Cached> shelves = new HashMap<>();
 
+    private final MovieSources sources;
+
     public MovieLibrary(Context context) {
         cacheRoot = context.getApplicationContext().getCacheDir();
         dir = new File(cacheRoot, "movies");
+        sources = new MovieSources(context);
+    }
+
+    /** One source of films for a shelf: how to fetch it and how to read the answer. */
+    static final class Part {
+        final String key;
+        final java.util.function.Supplier<byte[]> fetch;
+        final java.util.function.Function<String, List<Movie>> parse;
+
+        Part(String key, java.util.function.Supplier<byte[]> fetch, java.util.function.Function<String, List<Movie>> parse) {
+            this.key = key;
+            this.fetch = fetch;
+            this.parse = parse;
+        }
     }
 
     /** Calls back on the main thread with the shelf's films; empty when offline with no cache. */
@@ -176,24 +192,144 @@ public final class MovieLibrary {
             return;
         }
         io.execute(() -> {
-            File file = new File(dir, shelf.key + ".json");
-            List<Movie> movies = Collections.emptyList();
-            if (!fresh && file.exists() && System.currentTimeMillis() - file.lastModified() < FRESH_MS) {
-                movies = read(file, shelf);
-            }
-            if (movies.isEmpty()) {
-                byte[] body = download(shelf);
-                movies = body == null ? Collections.emptyList()
-                        : slice(parse(new String(body, StandardCharsets.UTF_8), shelf), shelf);
-                if (!movies.isEmpty()) Http.writeFile(file, body);
-                else if (file.exists()) movies = read(file, shelf);
-            }
+            List<Movie> movies = shelf.mature ? loadMature(shelf, fresh)
+                    : fetchCached(new Part(shelf.key, () -> download(shelf), body -> parse(body, shelf)), shelf, fresh);
             List<Movie> result = movies;
             long loadedAt = System.currentTimeMillis();
             main.post(() -> {
                 if (!result.isEmpty()) shelves.put(shelf.key, new Cached(result, loadedAt));
                 done.accept(result);
             });
+        });
+    }
+
+    /** One part's films from disk when fresh enough, else from its source, keeping the last answer on failure. */
+    private List<Movie> fetchCached(Part part, Shelf shelf, boolean fresh) {
+        File file = new File(dir, part.key + ".json");
+        List<Movie> movies = Collections.emptyList();
+        if (!fresh && file.exists() && System.currentTimeMillis() - file.lastModified() < FRESH_MS) {
+            movies = readPart(file, part, shelf);
+        }
+        if (movies.isEmpty()) {
+            byte[] body = part.fetch.get();
+            movies = body == null ? Collections.emptyList()
+                    : slice(part.parse.apply(new String(body, StandardCharsets.UTF_8)), shelf);
+            if (!movies.isEmpty()) Http.writeFile(file, body);
+            else if (file.exists()) movies = readPart(file, part, shelf);
+        }
+        return movies;
+    }
+
+    private static List<Movie> readPart(File file, Part part, Shelf shelf) {
+        byte[] data = Http.readFile(file);
+        return data == null ? Collections.emptyList()
+                : slice(part.parse.apply(new String(data, StandardCharsets.UTF_8)), shelf);
+    }
+
+    /**
+     * The 18+ shelf: its own films plus whatever extra sources are switched on, fetched side by side
+     * and dealt out one from each in turn, so no single source fills the whole shelf.
+     */
+    private List<Movie> loadMature(Shelf shelf, boolean fresh) {
+        List<Part> parts = new ArrayList<>();
+        parts.add(new Part(shelf.key, () -> download(shelf), body -> parse(body, shelf)));
+        parts.addAll(extraParts());
+        if (parts.size() == 1) return fetchCached(parts.get(0), shelf, fresh);
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(4, parts.size()));
+        List<List<Movie>> lists = new ArrayList<>();
+        try {
+            List<java.util.concurrent.Callable<List<Movie>>> jobs = new ArrayList<>();
+            for (Part part : parts) jobs.add(() -> fetchCached(part, shelf, fresh));
+            for (java.util.concurrent.Future<List<Movie>> answer : pool.invokeAll(jobs, 40, java.util.concurrent.TimeUnit.SECONDS)) {
+                try {
+                    lists.add(answer.get());
+                } catch (Exception failed) {
+                    // A source that fails or times out adds nothing; the others still show.
+                }
+            }
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+        }
+        return interleave(lists, MIX_MAX);
+    }
+
+    static final int MIX_MAX = 120;
+
+    /** Takes one film from each list in turn, skipping a film an earlier list already had. */
+    static List<Movie> interleave(List<List<Movie>> lists, int max) {
+        List<Movie> mixed = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (int round = 0; mixed.size() < max; round++) {
+            boolean any = false;
+            for (List<Movie> list : lists) {
+                if (round >= list.size()) continue;
+                any = true;
+                Movie movie = list.get(round);
+                if (seen.add(movie.source + ":" + movie.id) && mixed.size() < max) mixed.add(movie);
+            }
+            if (!any) break;
+        }
+        return mixed;
+    }
+
+    /** The extra 18+ sources the user has on: Eporner, deeper archive shelves, and his own server. */
+    private List<Part> extraParts() {
+        List<Part> parts = new ArrayList<>();
+        if (sources.eporner()) {
+            String[][] eporner = {{"top-weekly", ""}, {"top-rated", "vintage"}, {"most-popular", "classic"}};
+            for (String[] pick : eporner) {
+                String url = MovieSources.epornerUrl(pick[1], pick[0], 60);
+                parts.add(new Part("eporner_" + pick[0] + "_" + pick[1],
+                        () -> Http.getBounded(url, 8000, 15000, 2 * 1024 * 1024), MovieSources::parseEporner));
+            }
+        }
+        if (sources.archiveDeep()) {
+            String[][] deeper = {{"adults", "subject:(adult OR \"adults only\" OR nudity OR \"exploitation film\")"},
+                    {"burlesque", "subject:(burlesque OR striptease OR \"pin-up\")"},
+                    {"nudist", "subject:(nudist OR nudism OR naturist)"},
+                    {"sexploitation", "subject:(sexploitation OR exploitation OR \"grindhouse\")"},
+                    {"described", "description:(nudity OR nudist OR \"adults only\" OR striptease OR erotic OR sexploitation)"}};
+            for (String[] pick : deeper) {
+                Shelf part = new Shelf("archive_deep_" + pick[0], 0, pick[1], "", 0, false, true, pick[0].equals("adults"));
+                parts.add(new Part(part.key, () -> download(part), body -> parse(body, part)));
+            }
+        }
+        if (sources.serverReady()) {
+            String base = MovieSources.cleanBase(sources.serverUrl()), type = sources.serverType();
+            String url = MovieSources.JELLYFIN.equals(type) ? MovieSources.jellyfinListUrl(base) : MovieSources.stashListUrl(base);
+            java.util.Map<String, String> headers = MovieSources.serverHeaders(type, sources.serverKey());
+            parts.add(new Part(type + "_" + sha8(base),
+                    () -> Http.getBounded(url, 5000, 15000, 4 * 1024 * 1024, headers),
+                    body -> MovieSources.JELLYFIN.equals(type) ? MovieSources.parseJellyfin(body, base) : MovieSources.parseStash(body)));
+        }
+        return parts;
+    }
+
+    private static String sha8(String value) {
+        return Http.sha1(value).substring(0, 8);
+    }
+
+    /** A description from ThePornDB for a film that has none; calls back on the main thread, "" when none. */
+    public void describe(Movie movie, Consumer<String> done) {
+        String key = sources.pornDbKey();
+        if (key.isEmpty()) return;
+        io.execute(() -> {
+            File file = new File(dir, "porndb_" + sha8(movie.title.toLowerCase(Locale.ROOT)) + ".txt");
+            byte[] kept = Http.readFile(file);
+            String text;
+            if (kept != null) {
+                text = new String(kept, StandardCharsets.UTF_8);
+            } else {
+                byte[] body = Http.getBounded(MovieSources.pornDbUrl(movie.title), 8000, 15000, 512 * 1024,
+                        MovieSources.bearer(key));
+                if (body == null) return;
+                text = MovieSources.parsePornDb(new String(body, StandardCharsets.UTF_8));
+                Http.writeFile(file, text.getBytes(StandardCharsets.UTF_8));
+            }
+            String result = text;
+            if (!result.isEmpty()) main.post(() -> done.accept(result));
         });
     }
 
@@ -237,7 +373,13 @@ public final class MovieLibrary {
     public void resolve(Movie movie, Consumer<String> done) {
         io.execute(() -> {
             String url;
-            if (movie.isPluto()) {
+            if (Movie.EPORNER.equals(movie.source)) {
+                url = MovieSources.epornerEmbed(movie.id);
+            } else if (Movie.JELLYFIN.equals(movie.source) && sources.serverReady()) {
+                url = MovieSources.jellyfinStream(MovieSources.cleanBase(sources.serverUrl()), movie.id, sources.serverKey());
+            } else if (Movie.STASH.equals(movie.source) && sources.serverReady()) {
+                url = MovieSources.stashStream(MovieSources.cleanBase(sources.serverUrl()), movie.id, sources.serverKey());
+            } else if (movie.isPluto()) {
                 PlutoSession session = PlutoSession.get(cacheRoot);
                 url = session == null || !ID.matcher(movie.id).matches() ? null : session.playUrl(movie.id);
             } else {
@@ -252,12 +394,6 @@ public final class MovieLibrary {
     public void shutdown() {
         io.shutdownNow();
         main.removeCallbacksAndMessages(null);
-    }
-
-    private static List<Movie> read(File file, Shelf shelf) {
-        byte[] data = Http.readFile(file);
-        return data == null ? Collections.emptyList()
-                : slice(parse(new String(data, StandardCharsets.UTF_8), shelf), shelf);
     }
 
     static List<Movie> parse(String json, Shelf shelf) {
