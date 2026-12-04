@@ -7,6 +7,8 @@ package com.firestick.aura.launcher.model;
 public final class Movie {
     public static final String ARCHIVE = "archive";
     public static final String PLUTO = "pluto";
+    /** Sources of the 18+ shelf: the Eporner API, and a Jellyfin or Stash server the user runs. */
+    public static final String EPORNER = "eporner", JELLYFIN = "jellyfin", STASH = "stash";
 
     public final String source, id, title, year, description;
     /** Running time in minutes; 0 when the source gives none. */
@@ -22,7 +24,8 @@ public final class Movie {
 
     public Movie(String source, String id, String title, String year, int minutes, String description,
                  boolean mature, String rating, String genre, String image) {
-        this.source = PLUTO.equals(source) ? PLUTO : ARCHIVE;
+        this.source = PLUTO.equals(source) || EPORNER.equals(source) || JELLYFIN.equals(source)
+                || STASH.equals(source) ? source : ARCHIVE;
         this.id = id;
         this.title = title;
         this.year = year;
@@ -32,6 +35,11 @@ public final class Movie {
         this.rating = rating == null ? "" : rating;
         this.genre = genre == null ? "" : genre;
         this.image = image == null ? "" : image;
+    }
+
+    /** Plays in a web page (the source's own embed) because it gives no direct video file. */
+    public boolean isEmbed() {
+        return EPORNER.equals(source);
     }
 
     public boolean isPluto() {

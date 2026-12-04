@@ -73,6 +73,7 @@ public final class LauncherSettings {
 
     public void bind(ViewGroup appearance, ViewGroup tools) {
         button(tools, R.string.iptv_sources, () -> IptvSourceSettings.show(activity, io));
+        button(tools, R.string.movie_src_title, () -> MovieSourceSettings.open(activity, preferences));
         button(tools, R.string.movies_hidden_reset, () -> {
             int back = MovieLibrary.showHidden(activity.getSharedPreferences(MovieLibrary.PREFS, android.content.Context.MODE_PRIVATE));
             Toast.makeText(activity, back == 0 ? activity.getString(R.string.movies_hidden_reset_none)

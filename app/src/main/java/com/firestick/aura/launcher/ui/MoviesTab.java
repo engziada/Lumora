@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.firestick.aura.launcher.EmbedPlayerActivity;
 import com.firestick.aura.launcher.MoviePlayerActivity;
 import com.firestick.aura.launcher.R;
 import com.firestick.aura.launcher.adapter.MovieAdapter;
@@ -621,6 +622,12 @@ public final class MoviesTab {
                 RatingBadge.append(activity, TextUtils.join(" · ", parts), movie.rating));
         synopsis.setText(movie.description.isEmpty() ? activity.getString(R.string.movies_no_description)
                 : movie.description);
+        // ThePornDB fills in a description for 18+ films that came without one, when its key is set.
+        if (movie.mature && movie.description.isEmpty()) {
+            library.describe(movie, text -> {
+                if (!released && describedMovie == movie) synopsis.setText(text);
+            });
+        }
     }
 
     private void setStatus(int text) {
@@ -650,7 +657,7 @@ public final class MoviesTab {
                 Glass.info(activity, movie.title, activity.getString(R.string.movies_unavailable), null, null, null);
                 return;
             }
-            activity.startActivity(new Intent(activity, MoviePlayerActivity.class)
+            activity.startActivity(new Intent(activity, movie.isEmbed() ? EmbedPlayerActivity.class : MoviePlayerActivity.class)
                     .putExtra(MoviePlayerActivity.EXTRA_MOVIE, MovieLibrary.toJson(movie).toString())
                     .putExtra(MoviePlayerActivity.EXTRA_URL, url));
         });

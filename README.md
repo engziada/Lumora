@@ -1,4 +1,4 @@
-# Lumora — v5.8.2
+# Lumora — v5.9.0
 
 ![Android CI](https://github.com/engziada/Lumora/actions/workflows/android-build.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-E3A15A)

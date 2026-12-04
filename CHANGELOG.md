@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.9.0 — More sources for the After dark shelf
+
+- The 18+ shelf, still behind your lock key, now mixes several sources one after another: the Internet Archive's public-domain films (with deeper burlesque, nudist, exploitation and adult searches), the Eporner API, and your own Jellyfin or Stash server.
+- Eporner films play in a web player limited to eporner.com. Select taps the middle of the player to play or pause. Not tried on a Fire Stick yet.
+- Settings, Tools, 18+ film sources: switch Eporner and the extra archive shelves on or off, add a Jellyfin or Stash server address and API key, and add your own ThePornDB key to fill in missing descriptions. Keys stay out of backups. The page asks for the lock key first.
+- JUnit: `MovieSourcesTest` covers every parser, the mix and the embed host check.
+
 ## 5.8.2 — The age rating on every programme and film
 
 - Every programme on every guide row (the one on air and the next two) and every film card now leads with its age rating as an outlined tag: TV-14, TV-MA, PG-13, R, NC-17 and so on. It comes first, so a long title never hides it.
