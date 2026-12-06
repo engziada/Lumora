@@ -62,6 +62,7 @@ import com.firestick.aura.launcher.model.IptvChannel;
 import com.firestick.aura.launcher.service.QuickActionService;
 import com.firestick.aura.launcher.ui.Glass;
 import com.firestick.aura.launcher.ui.AppPreview;
+import com.firestick.aura.launcher.ui.FocusKeeper;
 import com.firestick.aura.launcher.ui.GlassMenu;
 import com.firestick.aura.launcher.ui.GuidePreview;
 import com.firestick.aura.launcher.ui.GuideText;
@@ -842,6 +843,8 @@ public class MainActivity extends AppCompatActivity
 
     private void applyRows() {
         if (movingPackage != null) return;
+        boolean homeHadFocus = homeView.hasFocus();
+        int homeWasAt = FocusKeeper.focusedPosition(homeView);
         List<AppModel> favorites = row(AppRepository.ROW_HOME);
         List<AppModel> streaming = row(AppRepository.ROW_STREAMING);
         List<AppModel> apps = row(AppRepository.ROW_APPS);
@@ -853,6 +856,8 @@ public class MainActivity extends AppCompatActivity
             homeApps = favorites;
         }
         homeAdapter.setApps(homeApps);
+        // A row that changed under the highlight keeps it: same app when it is still there.
+        if (homeHadFocus && !homeView.hasFocus()) FocusKeeper.keep(homeView, homeWasAt < 0 ? 0 : homeWasAt);
         homeRows.render(rows);
         appsAdapter.setApps(apps);
         streamingAdapter.setApps(streaming);

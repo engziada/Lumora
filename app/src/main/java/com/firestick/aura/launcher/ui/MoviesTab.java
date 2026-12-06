@@ -31,6 +31,7 @@ import com.firestick.aura.launcher.manager.PreferenceManager;
 import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.manager.SoundManager;
 import com.firestick.aura.launcher.model.Movie;
+import com.firestick.aura.launcher.ui.FocusKeeper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -537,10 +538,12 @@ public final class MoviesTab {
         List<Movie> shown = MovieLibrary.visible(section.movies, hidden);
         boolean hadFocus = section.list.hasFocus();
         String focused = section.adapter.focusedId();
+        int wasAt = hadFocus ? Math.max(0, section.adapter.positionOf(focused)) : -1;
         section.adapter.setItems(shown, progress);
-        if (hadFocus && !section.list.hasFocus() && focused != null) {
-            int at = section.adapter.positionOf(focused);
-            if (at >= 0) restoreFocus(section.list, at);
+        if (hadFocus && !section.list.hasFocus()) {
+            // One rule for every shelf: the same film when it is still there, the nearest one when
+            // it is not, so a shelf that changed under the highlight cannot lose it.
+            FocusKeeper.keep(section.list, wasAt < 0 ? 0 : wasAt);
         }
         if (section == mature) {
             section.list.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);

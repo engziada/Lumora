@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.9.1 — The remote works everywhere
+
+- Both players: Left and Right seek at all times, with the controls hidden or up. Before, seeking only worked while the controls were hidden, which read as the remote stopping.
+- Both players: with the controls hidden, Up and Down open them (a film) or change channel (live TV); with them up, they move inside the controls. OK pauses a film while they are hidden and activates the focused control once they are up. One rule for both players, `PlayerKeys`, covered by JUnit.
+- The web player from 5.9.0 now takes the remote: Left/Right seek ten seconds, OK plays or pauses, Up opens a bar (back, play, forward, reload), Down scrolls the page, Back closes the bar. When the page has no video yet, OK taps the middle of the page, and every key shows a line of feedback.
+- Search and the app's text prompts use a keyboard the remote drives (`TvKeyboard`), so typing no longer waits on the system keyboard: arrows walk the grid, OK types, Back closes.
+- The highlight is kept by one rule after a list changes (`FocusKeeper`): same position, pulled inside what is there now, so a row that changes cannot lose it.
+- JUnit: `PlayerKeysTest`, `EmbedKeysTest`, `KeyboardModelTest`, `FocusKeeperTest`.
+
 ## 5.9.0 — More sources for the After dark shelf
 
 - The 18+ shelf, still behind your lock key, now mixes several sources one after another: the Internet Archive's public-domain films (with deeper burlesque, nudist, exploitation and adult searches), the Eporner API, and your own Jellyfin or Stash server.

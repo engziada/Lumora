@@ -27,20 +27,23 @@ import com.firestick.aura.launcher.manager.PlutoSession;
 import com.firestick.aura.launcher.manager.PreferenceManager;
 import com.firestick.aura.launcher.manager.TmdbScores;
 import com.firestick.aura.launcher.model.Movie;
+import com.firestick.aura.launcher.player.PlayerKeys;
 import com.firestick.aura.launcher.ui.Glass;
 import com.firestick.aura.launcher.ui.RatingBadge;
 import com.firestick.aura.launcher.ui.SubtitleStyle;
 
 /**
- * Plays one film from the Movies tab and remembers where it stopped. With the controls hidden,
- * Left and Right seek without opening them, and OK pauses. Menu opens the subtitle style.
+ * Plays one film from the Movies tab and remembers where it stopped. Left and Right seek at all
+ * times, with the controls hidden or up; OK pauses while they are hidden and activates the focused
+ * control once they are up; Up and Down open the controls while they are hidden. Menu opens the
+ * subtitle style. The key scheme itself is {@link com.firestick.aura.launcher.player.PlayerKeys}.
  */
 @SuppressLint("UnsafeOptInUsageError")
 public final class MoviePlayerActivity extends AppCompatActivity {
     public static final String EXTRA_MOVIE = "com.firestick.aura.launcher.extra.MOVIE";
     public static final String EXTRA_URL = "com.firestick.aura.launcher.extra.MOVIE_URL";
     private static final String STATE_POSITION = "position";
-    private static final long STEP_MS = 10_000L, LONG_STEP_MS = 30_000L, PILL_MS = 1500L;
+    private static final long PILL_MS = 1500L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PlayerView playerView;
@@ -168,29 +171,29 @@ public final class MoviePlayerActivity extends AppCompatActivity {
         int code = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (player == null || errorPanel.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(event);
-        boolean mediaSeek = code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
-        boolean arrowSeek = !controlsShowing && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT);
-        if (mediaSeek || arrowSeek) {
-            if (down) {
-                boolean forward = code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_DPAD_RIGHT;
-                seek(forward, event.getRepeatCount() > 5 ? LONG_STEP_MS : STEP_MS);
-            }
-            return true;
+        PlayerKeys.Action action = PlayerKeys.route(code, controlsShowing, false);
+        switch (action) {
+            case SEEK_BACK:
+            case SEEK_FORWARD:
+                // Always: seeking never depends on whether the controls happen to be up.
+                if (down) seek(action == PlayerKeys.Action.SEEK_FORWARD, PlayerKeys.step(event.getRepeatCount() > 5));
+                return true;
+            case SHOW_CONTROLS:
+                if (down) playerView.showController();
+                return true;
+            case TOGGLE_PLAY:
+                if (down && event.getRepeatCount() == 0) {
+                    if (player.isPlaying()) player.pause();
+                    else player.play();
+                    playerView.showController();
+                }
+                return true;
+            case SUBTITLE:
+                if (down && event.getRepeatCount() == 0) SubtitleStyle.show(this, preferences, playerView);
+                return true;
+            default:
+                return super.dispatchKeyEvent(event);
         }
-        if (code == KeyEvent.KEYCODE_MENU) {
-            if (down && event.getRepeatCount() == 0) SubtitleStyle.show(this, preferences, playerView);
-            return true;
-        }
-        boolean select = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
-        if (select && !controlsShowing) {
-            if (down && event.getRepeatCount() == 0) {
-                if (player.isPlaying()) player.pause();
-                else player.play();
-                playerView.showController();
-            }
-            return true;
-        }
-        return super.dispatchKeyEvent(event);
     }
 
     private void seek(boolean forward, long step) {
