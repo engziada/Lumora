@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.9.2 — Sound in the web player
+
+- The web player turns the page's video sound on, `muted = false` and volume full, just before it starts it. A page that starts its player from script comes up muted, and its own volume control is a touch target the remote cannot reach. The keys and the bar are unchanged.
+- JUnit: `EmbedKeysTest` covers the unmute that comes before play.
+
 ## 5.9.1 — The remote works everywhere
 
 - Both players: Left and Right seek at all times, with the controls hidden or up. Before, seeking only worked while the controls were hidden, which read as the remote stopping.
