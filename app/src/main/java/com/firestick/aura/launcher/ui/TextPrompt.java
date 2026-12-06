@@ -11,6 +11,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 
 import com.firestick.aura.launcher.R;
+import com.firestick.aura.launcher.ui.TvKeyboard;
 
 /** Glass dialog with one text field, used for the API key and a custom model id. */
 public final class TextPrompt {
@@ -32,6 +33,9 @@ public final class TextPrompt {
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD : 0));
         if (initial != null) field.setText(initial);
+        // Same as the search screen: the app's own keyboard, driven by the D-pad.
+        field.setShowSoftInputOnFocus(false);
+        field.setOnClickListener(view -> TvKeyboard.show(activity, field));
         Button save = dialog.findViewById(R.id.btnPromptSave);
         Button cancel = dialog.findViewById(R.id.btnPromptCancel);
         Runnable submit = () -> {

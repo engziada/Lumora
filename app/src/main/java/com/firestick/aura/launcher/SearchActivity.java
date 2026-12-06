@@ -13,6 +13,7 @@ import com.firestick.aura.launcher.manager.*;
 import com.firestick.aura.launcher.model.*;
 import com.firestick.aura.launcher.ui.Glass;
 import com.firestick.aura.launcher.ui.LockPad;
+import com.firestick.aura.launcher.ui.TvKeyboard;
 import java.util.*;
 
 /** One search surface for visible installed apps, public channels and launcher settings. */
@@ -48,6 +49,10 @@ public final class SearchActivity extends AppCompatActivity {
         field.setHintTextColor(ContextCompat.getColor(this, R.color.nova_text_dim));
         field.setBackgroundResource(R.drawable.bg_option_selector);
         field.setPadding(dp(16), 0, dp(16), 0);
+        // Typing is done on the app's own remote keyboard, so the search never waits on the system
+        // keyboard appearing. OK on the field opens it; the field still shows what was typed.
+        field.setShowSoftInputOnFocus(false);
+        field.setOnClickListener(view -> TvKeyboard.show(this, field));
         root.addView(field, new LinearLayout.LayoutParams(-1, dp(48)));
         status = new TextView(this);
         status.setTextColor(ContextCompat.getColor(this, R.color.nova_text_dim));

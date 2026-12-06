@@ -16,6 +16,7 @@ import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import com.firestick.aura.launcher.manager.*;
 import com.firestick.aura.launcher.model.IptvChannel;
+import com.firestick.aura.launcher.player.PlayerKeys;
 import com.firestick.aura.launcher.ui.Glass;
 import com.firestick.aura.launcher.ui.GlassMenu;
 import com.firestick.aura.launcher.ui.GuideText;
@@ -319,29 +320,31 @@ public final class IptvPlayerActivity extends AppCompatActivity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (code == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) backFromPlayback();
             return true;
         }
-        boolean mediaSeek = code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
-        boolean arrowSeek = !controlsShowing && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT);
-        if (mediaSeek || arrowSeek) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN
-                    && (mediaSeek || event.getRepeatCount() == 0)) {
-                boolean forward = code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_DPAD_RIGHT;
-                seekFromRemote(forward ? 1 : -1);
-            }
-            return true;
+        // A failed channel leaves the remote to the retry button.
+        if (errorPanel.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(event);
+        PlayerKeys.Action action = PlayerKeys.route(code, controlsShowing, true);
+        switch (action) {
+            case SEEK_BACK:
+            case SEEK_FORWARD:
+                // Always: seeking never depends on whether the controls happen to be up.
+                if (down && event.getRepeatCount() == 0) {
+                    seekFromRemote(action == PlayerKeys.Action.SEEK_FORWARD ? 1 : -1);
+                }
+                return true;
+            case CHANNEL_UP:
+            case CHANNEL_DOWN:
+                if (down && event.getRepeatCount() == 0) {
+                    switchChannel(action == PlayerKeys.Action.CHANNEL_UP ? 1 : -1);
+                }
+                return true;
+            default:
+                return super.dispatchKeyEvent(event);
         }
-        boolean channelKey = code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_CHANNEL_DOWN;
-        boolean playbackArrow = (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)
-                && (!controlsShowing || errorPanel.getVisibility() == View.VISIBLE);
-        if (channelKey || playbackArrow) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                switchChannel(code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1);
-            return true;
-        }
-        return super.dispatchKeyEvent(event);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
