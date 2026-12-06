@@ -41,9 +41,14 @@ public final class EmbedKeys {
                 + "return v.paused?'paused':'playing';})()";
     }
 
-    /** Runs in the page: plays a paused video, pauses a playing one. */
+    /**
+     * Runs in the page: turns the sound on, then plays a paused video or pauses a playing one. The
+     * unmute comes first because a page that starts its player from script comes up muted, and its
+     * own volume control is a touch target the remote cannot reach.
+     */
     public static String toggleScript() {
         return "(function(){var v=document.querySelector('video');if(!v)return 'none';"
+                + "v.muted=false;v.volume=1;"
                 + "if(v.paused){v.play();return 'playing';}v.pause();return 'paused';})()";
     }
 

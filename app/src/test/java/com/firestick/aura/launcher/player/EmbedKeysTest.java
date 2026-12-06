@@ -36,4 +36,12 @@ public class EmbedKeysTest {
         assertTrue(EmbedKeys.toggleScript().contains("v.pause()"));
         assertTrue(EmbedKeys.stateScript().contains("paused"));
     }
+
+    @Test public void playTurnsTheSoundOnBeforeItStartsTheVideo() {
+        String toggle = EmbedKeys.toggleScript();
+        assertTrue(toggle.contains("v.muted=false"));
+        assertTrue(toggle.contains("v.volume=1"));
+        assertTrue(toggle.indexOf("v.muted=false") < toggle.indexOf("v.play()"));
+        assertTrue(toggle.indexOf("v.volume=1") < toggle.indexOf("v.play()"));
+    }
 }
