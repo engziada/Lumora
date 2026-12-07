@@ -14,6 +14,7 @@ public final class IptvSourceSettings {
     private static final int PLUTO = 0, SAMSUNG = 1, REGION = 2, FREE_TV = 3, ADD = 4, CATALOG = 5, FIRST_PLAYLIST = 6;
     private IptvSourceSettings() { }
     public static void show(AppCompatActivity activity, ExecutorService io) {
+        adultListsOpen = false;
         SharedPreferences prefs = activity.getSharedPreferences("iptv_sources", Context.MODE_PRIVATE);
         List<IptvSources.Source> sources = IptvSources.read(prefs);
         List<GlassMenu.Item> items = new ArrayList<>();
@@ -36,7 +37,7 @@ public final class IptvSourceSettings {
             else if (index == SAMSUNG) prefs.edit().putBoolean(FastGuide.SAMSUNG, item.isChecked()).apply();
             else if (index == FREE_TV) prefs.edit().putBoolean("free_tv", item.isChecked()).apply();
             else if (index == REGION) pickRegion(activity, prefs, () -> { menu[0].dismiss(); show(activity, io); });
-            else if (index == CATALOG) pickLists(activity, prefs);
+            else if (index == CATALOG) pickLists(activity, prefs, io);
             else if (index >= FIRST_PLAYLIST) {
                 sources.remove(index - FIRST_PLAYLIST);
                 IptvSources.save(prefs, sources);
@@ -50,18 +51,83 @@ public final class IptvSourceSettings {
         });
     }
 
-    /** Free lists switch on and off in place; IPTV reloads them when it next opens. */
-    private static void pickLists(AppCompatActivity activity, SharedPreferences prefs) {
+    /** Whether the 18+ lists are open for this visit to the settings screen. */
+    private static boolean adultListsOpen;
+
+    /**
+     * The known lists, under two headings: free ones, and 18+ ones behind the lock key. A row adds
+     * its list by downloading and counting it, and its tick removes it again.
+     */
+    private static void pickLists(AppCompatActivity activity, SharedPreferences prefs, ExecutorService io) {
         List<PlaylistCatalog.Entry> catalog = PlaylistCatalog.load(activity);
         Set<String> picks = PlaylistCatalog.picks(prefs);
         List<GlassMenu.Item> items = new ArrayList<>();
-        for (PlaylistCatalog.Entry entry : catalog) {
-            String label = "ALL".equals(entry.region) ? entry.name : activity.getString(R.string.iptv_catalog_entry,
-                    entry.name, new Locale("", entry.region).getDisplayCountry());
-            items.add(new GlassMenu.Item(R.drawable.ic_tv, label).checked(picks.contains(entry.id)));
-        }
-        GlassMenu.show(activity, activity.getString(R.string.iptv_catalog), activity.getString(R.string.iptv_catalog_hint),
-                null, items, true, (index, item) -> PlaylistCatalog.pick(prefs, catalog.get(index).id, item.isChecked()));
+        List<PlaylistCatalog.Entry> rows = new ArrayList<>();
+        items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.iptv_catalog_free)));
+        rows.add(null);
+        for (PlaylistCatalog.Entry entry : catalog) if (!entry.adult) addListRow(activity, prefs, picks, entry, items, rows);
+        items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.iptv_catalog_adult)));
+        rows.add(null);
+        if (adultListsOpen) for (PlaylistCatalog.Entry entry : catalog) if (entry.adult) addListRow(activity, prefs, picks, entry, items, rows);
+        Dialog[] menu = new Dialog[1];
+        menu[0] = GlassMenu.show(activity, activity.getString(R.string.iptv_catalog), activity.getString(R.string.iptv_catalog_hint),
+                null, items, true, (index, item) -> {
+                    PlaylistCatalog.Entry entry = rows.get(index);
+                    if (entry == null) {
+                        if (adultListsOpen) return;
+                        menu[0].dismiss();
+                        LockPad.verify(activity, new PreferenceManager(activity),
+                                activity.getString(R.string.iptv_adults_unlock), () -> {
+                                    adultListsOpen = true;
+                                    pickLists(activity, prefs, io);
+                                });
+                        return;
+                    }
+                    if (!item.isChecked()) {
+                        PlaylistCatalog.pick(prefs, entry.id, false);
+                        return;
+                    }
+                    menu[0].dismiss();
+                    addList(activity, prefs, io, entry);
+                });
+    }
+
+    private static void addListRow(AppCompatActivity activity, SharedPreferences prefs, Set<String> picks,
+                                   PlaylistCatalog.Entry entry, List<GlassMenu.Item> items, List<PlaylistCatalog.Entry> rows) {
+        String label = "ALL".equals(entry.region) ? entry.name : activity.getString(R.string.iptv_catalog_entry,
+                entry.name, new Locale("", entry.region).getDisplayCountry());
+        int[] measured = PlaylistCatalog.counts(prefs, entry.id);
+        int count = measured == null ? entry.count() : entry.adult ? measured[1] : measured[0];
+        if (count > 0) label = activity.getString(R.string.iptv_catalog_count, label, count);
+        items.add(new GlassMenu.Item(R.drawable.ic_tv, label).checked(picks.contains(entry.id)));
+        rows.add(entry);
+    }
+
+    /** Downloads the list before switching it on, so a dead catalog entry cannot be added hopefully. */
+    private static void addList(AppCompatActivity activity, SharedPreferences prefs, ExecutorService io,
+                                PlaylistCatalog.Entry entry) {
+        Dialog loading = Glass.info(activity, activity.getString(R.string.iptv_catalog),
+                activity.getString(R.string.iptv_source_checking), null, null, null);
+        io.execute(() -> {
+            byte[] bytes = Http.getBounded(entry.url, 8000, 15000, 16 * 1024 * 1024);
+            List<com.firestick.aura.launcher.model.IptvChannel> channels = bytes == null ? null
+                    : IptvRepository.parsePlaylist(entry.clean(new String(bytes, StandardCharsets.UTF_8)), entry.region);
+            int total = channels == null ? 0 : channels.size();
+            int adultRows = 0;
+            if (channels != null) for (com.firestick.aura.launcher.model.IptvChannel channel : channels)
+                if (channel.genres.contains("18+")) adultRows++;
+            final int measured = total, measuredAdult = adultRows;
+            activity.runOnUiThread(() -> {
+                if (activity.isDestroyed()) return;
+                loading.dismiss();
+                if (measured == 0) { info(activity, R.string.iptv_source_invalid); return; }
+                PlaylistCatalog.pick(prefs, entry.id, true);
+                PlaylistCatalog.setCounts(prefs, entry.id, measured, measuredAdult);
+                android.widget.Toast.makeText(activity, activity.getString(R.string.iptv_catalog_added,
+                        entry.adult ? measuredAdult : measured), android.widget.Toast.LENGTH_SHORT).show();
+                pickLists(activity, prefs, io);
+            });
+        });
     }
 
     private static void pickRegion(AppCompatActivity activity, SharedPreferences prefs, Runnable changed) {

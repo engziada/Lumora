@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.9.3 — Known playlists in IPTV sources
+
+- Settings, Tools, IPTV sources, Known playlists: ready-made channel lists added with one press instead of pasting a URL. Each row shows how many channels it carries, and a list is downloaded and counted before it is switched on, so a dead entry is refused rather than saved. Unchecking a row removes it again.
+- The free section holds the four lists the app already shipped (Tubi, Roku, Xumo, DistroTV) plus iptv-org's worldwide list and twenty-four of its category lists, every one fetched and counted when this was written.
+- A second section holds 18+ lists behind the same lock key as the Adults category: four lists, each fetched and checked to carry adult channels, with the adult count on the row. The existing 18+ filtering and the lock itself are unchanged.
+- JUnit: `IptvCatalogTest` covers the channel and 18+ fields and the bundled catalog.
+
 ## 5.9.2 — Sound in the web player
 
 - The web player turns the page's video sound on, `muted = false` and volume full, just before it starts it. A page that starts its player from script comes up muted, and its own volume control is a touch target the remote cannot reach. The keys and the bar are unchanged.

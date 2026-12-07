@@ -91,20 +91,32 @@ public class IptvCatalogTest {
     }
     @Test public void playlistCatalogKeepsSafeEntriesAndCleansGroupPrefixes() throws Exception {
         List<PlaylistCatalog.Entry> entries = PlaylistCatalog.parse("["
-                + "{\"id\":\"xumo\",\"name\":\"Xumo\",\"region\":\"us\",\"groupPrefix\":\"XUMO: \",\"url\":\"https://a.test/x.m3u\"},"
-                + "{\"id\":\"any\",\"name\":\"Any\",\"region\":\"World\",\"url\":\"https://a.test/y.m3u\"},"
+                + "{\"id\":\"xumo\",\"name\":\"Xumo\",\"region\":\"us\",\"groupPrefix\":\"XUMO: \",\"url\":\"https://a.test/x.m3u\",\"channels\":389},"
+                + "{\"id\":\"any\",\"name\":\"Any\",\"region\":\"World\",\"url\":\"https://a.test/y.m3u\",\"channels\":1478,\"adultChannels\":1367,\"adult\":true},"
                 + "{\"id\":\"plain\",\"name\":\"Plain\",\"url\":\"http://a.test/z.m3u\"},"
                 + "{\"id\":\"Bad-Id\",\"name\":\"Bad\",\"url\":\"https://a.test/b.m3u\"},"
                 + "{\"id\":\"noname\",\"name\":\"\",\"url\":\"https://a.test/n.m3u\"}]");
         assertEquals(2, entries.size());
         assertEquals("US", entries.get(0).region);
         assertEquals("ALL", entries.get(1).region);
+        assertEquals(389, entries.get(0).channels);
+        assertFalse(entries.get(0).adult);
+        assertEquals(389, entries.get(0).count());
+        assertTrue(entries.get(1).adult);
+        assertEquals(1367, entries.get(1).count());
         List<IptvChannel> rows = IptvRepository.parsePlaylist(entries.get(0).clean(
                 "#EXTINF:-1 group-title=\"XUMO: News\",Daily\nhttps://a.test/daily"), entries.get(0).region);
         assertEquals("US", rows.get(0).country);
         assertEquals(Arrays.asList("News"), rows.get(0).genres);
         String bundled = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("src/main/res/raw/playlist_catalog.json")), java.nio.charset.StandardCharsets.UTF_8);
-        assertEquals(4, PlaylistCatalog.parse(bundled).size());
+        List<PlaylistCatalog.Entry> shipped = PlaylistCatalog.parse(bundled);
+        assertEquals(33, shipped.size());
+        int adult = 0;
+        for (PlaylistCatalog.Entry entry : shipped) {
+            assertTrue(entry.name, entry.channels > 0);
+            if (entry.adult) { adult++; assertTrue(entry.name, entry.adultChannels > 0); }
+        }
+        assertEquals(4, adult);
     }
 }
