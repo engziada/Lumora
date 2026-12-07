@@ -338,9 +338,13 @@
     <string name="iptv_source_limit">You can add up to five playlists.</string>
     <string name="iptv_source_duplicate">This playlist is already added.</string>
     <string name="iptv_source_saved">Playlist added. Open IPTV to load its channels.</string>
-    <string name="iptv_catalog">Free playlists</string>
-    <string name="iptv_catalog_hint">Channel lists from free streaming services, kept up to date by volunteers. Their channels appear under that country and under All countries, and may play only there.</string>
+    <string name="iptv_catalog">Known playlists</string>
+    <string name="iptv_catalog_hint">Ready-made channel lists, added with one press and counted before they are switched on. Uncheck one to remove it.</string>
     <string name="iptv_catalog_entry">%1$s (%2$s)</string>
+    <string name="iptv_catalog_free">Free channel lists</string>
+    <string name="iptv_catalog_adult">18+ lists · lock key</string>
+    <string name="iptv_catalog_count">%1$s · %2$d channels</string>
+    <string name="iptv_catalog_added">%1$d channels added. Open IPTV to load them.</string>
     <string name="nav_movies_tab">Movies</string>
     <string name="movies_intro_title">Recent films, free to watch</string>
     <string name="movies_intro_meta">Pluto TV On Demand · Free with ads · No account</string>

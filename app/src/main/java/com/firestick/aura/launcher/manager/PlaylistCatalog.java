@@ -17,16 +17,33 @@ import java.util.*;
 public final class PlaylistCatalog {
     /** Source preference: the IDs of the lists switched on, comma separated. */
     public static final String PICKS = "catalog";
+    /** Source preference: the channel count last measured for a list, as JSON. */
+    public static final String COUNTS = "catalog_counts";
 
     public static final class Entry {
         public final String id, name, region, url, groupPrefix;
+        /** Channels in the list when the catalog was written; 0 when unknown. */
+        public final int channels;
+        /** Channels the app files under 18+ when the catalog was written; 0 when unknown. */
+        public final int adultChannels;
+        /** An 18+ list: hidden until the lock key is given, and shown under its own heading. */
+        public final boolean adult;
 
-        Entry(String id, String name, String region, String url, String groupPrefix) {
+        Entry(String id, String name, String region, String url, String groupPrefix,
+              int channels, int adultChannels, boolean adult) {
             this.id = id;
             this.name = name;
             this.region = region;
             this.url = url;
             this.groupPrefix = groupPrefix;
+            this.channels = channels;
+            this.adultChannels = adultChannels;
+            this.adult = adult;
+        }
+
+        /** What the row shows: the adult count for an 18+ list, the whole list otherwise. */
+        public int count() {
+            return adult ? adultChannels : channels;
         }
 
         /** Cuts the provider's prefix from group names ("XUMO🇺🇸: News" becomes "News"). */
@@ -51,7 +68,8 @@ public final class PlaylistCatalog {
                 if (!id.matches("[a-z0-9_]+") || name.isEmpty() || !url.startsWith("https://")
                         || !IptvSources.validUrl(url)) continue;
                 entries.add(new Entry(id, name, region.matches("[A-Z]{2}") ? region : "ALL", url,
-                        row.optString("groupPrefix")));
+                        row.optString("groupPrefix"), Math.max(0, row.optInt("channels")),
+                        Math.max(0, row.optInt("adultChannels")), row.optBoolean("adult")));
             }
         } catch (Exception ignored) {
             // A broken catalog offers no lists; custom playlists still work.
@@ -81,6 +99,26 @@ public final class PlaylistCatalog {
         if (on) ids.add(id);
         else ids.remove(id);
         prefs.edit().putString(PICKS, String.join(",", ids)).apply();
+    }
+
+    /** The channel counts last measured for a list: {all channels, 18+ channels}, or null. */
+    public static int[] counts(SharedPreferences prefs, String id) {
+        try {
+            JSONObject row = new JSONObject(prefs.getString(COUNTS, "{}")).optJSONObject(id);
+            return row == null ? null : new int[]{row.optInt("total"), row.optInt("adult")};
+        } catch (Exception unreadable) {
+            return null;
+        }
+    }
+
+    public static void setCounts(SharedPreferences prefs, String id, int total, int adult) {
+        try {
+            JSONObject all = new JSONObject(prefs.getString(COUNTS, "{}"));
+            all.put(id, new JSONObject().put("total", total).put("adult", adult));
+            prefs.edit().putString(COUNTS, all.toString()).apply();
+        } catch (Exception impossible) {
+            // Counts are a label; a preference that will not hold them changes nothing else.
+        }
     }
 
     /** The catalog entries switched on, in catalog order. */

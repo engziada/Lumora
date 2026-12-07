@@ -3,25 +3,269 @@
     "id": "tubi",
     "name": "Tubi",
     "region": "US",
-    "url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/tubi_all.m3u"
+    "url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/tubi_all.m3u",
+    "channels": 181,
+    "adult": false
   },
   {
     "id": "roku",
     "name": "The Roku Channel",
     "region": "US",
-    "url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u"
+    "url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u",
+    "channels": 255,
+    "adult": false
   },
   {
     "id": "xumo",
     "name": "Xumo Play",
     "region": "US",
-    "groupPrefix": "XUMO\uD83C\uDDFA\uD83C\uDDF8: ",
-    "url": "https://www.apsattv.com/xumo.m3u"
+    "groupPrefix": "XUMO\ud83c\uddfa\ud83c\uddf8: ",
+    "url": "https://www.apsattv.com/xumo.m3u",
+    "channels": 389,
+    "adult": false
   },
   {
     "id": "distro",
     "name": "DistroTV",
     "region": "US",
-    "url": "https://www.apsattv.com/distro.m3u"
+    "url": "https://www.apsattv.com/distro.m3u",
+    "channels": 336,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_all",
+    "name": "iptv-org, all countries",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/index.m3u",
+    "channels": 11608,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_general",
+    "name": "iptv-org, general",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/general.m3u",
+    "channels": 2853,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_news",
+    "name": "iptv-org, news",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/news.m3u",
+    "channels": 1075,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_music",
+    "name": "iptv-org, music",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/music.m3u",
+    "channels": 787,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_movies",
+    "name": "iptv-org, movies",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/movies.m3u",
+    "channels": 766,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_sports",
+    "name": "iptv-org, sports",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/sports.m3u",
+    "channels": 529,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_series",
+    "name": "iptv-org, series",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/series.m3u",
+    "channels": 473,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_kids",
+    "name": "iptv-org, kids",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/kids.m3u",
+    "channels": 457,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_documentary",
+    "name": "iptv-org, documentary",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/documentary.m3u",
+    "channels": 248,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_education",
+    "name": "iptv-org, education",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/education.m3u",
+    "channels": 209,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_culture",
+    "name": "iptv-org, culture",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/culture.m3u",
+    "channels": 200,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_comedy",
+    "name": "iptv-org, comedy",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/comedy.m3u",
+    "channels": 189,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_animation",
+    "name": "iptv-org, animation",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/animation.m3u",
+    "channels": 181,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_legislative",
+    "name": "iptv-org, legislative",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/legislative.m3u",
+    "channels": 178,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_lifestyle",
+    "name": "iptv-org, lifestyle",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/lifestyle.m3u",
+    "channels": 158,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_outdoor",
+    "name": "iptv-org, outdoor",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/outdoor.m3u",
+    "channels": 84,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_business",
+    "name": "iptv-org, business",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/business.m3u",
+    "channels": 81,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_shop",
+    "name": "iptv-org, shop",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/shop.m3u",
+    "channels": 80,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_travel",
+    "name": "iptv-org, travel",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/travel.m3u",
+    "channels": 71,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_family",
+    "name": "iptv-org, family",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/family.m3u",
+    "channels": 64,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_cooking",
+    "name": "iptv-org, cooking",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/cooking.m3u",
+    "channels": 60,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_auto",
+    "name": "iptv-org, auto",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/auto.m3u",
+    "channels": 35,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_science",
+    "name": "iptv-org, science",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/science.m3u",
+    "channels": 22,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_weather",
+    "name": "iptv-org, weather",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/weather.m3u",
+    "channels": 20,
+    "adult": false
+  },
+  {
+    "id": "iptvorg_relax",
+    "name": "iptv-org, relax",
+    "region": "ALL",
+    "url": "https://iptv-org.github.io/iptv/categories/relax.m3u",
+    "channels": 12,
+    "adult": false
+  },
+  {
+    "id": "adult_hugues",
+    "name": "Hugues IPTV, adult",
+    "region": "ALL",
+    "url": "https://raw.githubusercontent.com/huguesgingras/huguesiptv/master/Adult",
+    "channels": 1478,
+    "adultChannels": 1367,
+    "adult": true
+  },
+  {
+    "id": "adult_juraak",
+    "name": "IPTV-1, 18+",
+    "region": "ALL",
+    "url": "https://raw.githubusercontent.com/juraak/iptv-1/master/tv%2B18.m3u",
+    "channels": 65,
+    "adultChannels": 61,
+    "adult": true
+  },
+  {
+    "id": "adult_chinaiptv",
+    "name": "ChinaIPTV, XXX",
+    "region": "ALL",
+    "url": "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/xxx.m3u8",
+    "channels": 78,
+    "adultChannels": 78,
+    "adult": true
+  },
+  {
+    "id": "adult_keglr",
+    "name": "IPTV_V6, adult",
+    "region": "ALL",
+    "url": "https://raw.githubusercontent.com/Keglr/IPTV_V6/main/Adult.m3u",
+    "channels": 40,
+    "adultChannels": 6,
+    "adult": true
   }
 ]
