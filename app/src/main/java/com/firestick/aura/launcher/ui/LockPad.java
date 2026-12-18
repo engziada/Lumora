@@ -51,15 +51,24 @@ public final class LockPad {
 
     /** Runs {@code done} only after the correct code; missing credentials cannot bypass a lock. */
     public static void verify(Activity activity, PreferenceManager prefs, CharSequence subtitle, OnDone done) {
+        verify(activity, prefs, subtitle, done, null);
+    }
+
+    public static void verify(Activity activity, PreferenceManager prefs, CharSequence subtitle,
+                              OnDone done, Runnable cancel) {
         if (!AppLock.hasCode(prefs)) {
             Toast.makeText(activity, R.string.lock_missing_code, Toast.LENGTH_LONG).show();
             return;
         }
-        new LockPad(activity, prefs, MODE_VERIFY, subtitle, done).show();
+        new LockPad(activity, prefs, MODE_VERIFY, subtitle, done).show(cancel);
     }
 
     public static void create(Activity activity, PreferenceManager prefs, OnDone done) {
-        new LockPad(activity, prefs, MODE_CREATE, null, done).show();
+        create(activity, prefs, done, null);
+    }
+
+    public static void create(Activity activity, PreferenceManager prefs, OnDone done, Runnable cancel) {
+        new LockPad(activity, prefs, MODE_CREATE, null, done).show(cancel);
     }
 
     /** Verifies the current code (if any), then records a new one. */
@@ -69,7 +78,7 @@ public final class LockPad {
         } else create(activity, prefs, done);
     }
 
-    private void show() {
+    private void show(Runnable cancel) {
         dialog = Glass.overlay(activity, R.layout.dialog_lock, Gravity.CENTER);
         TextView title = dialog.findViewById(R.id.lockTitle);
         subtitle = dialog.findViewById(R.id.lockSubtitle);
@@ -87,6 +96,7 @@ public final class LockPad {
             subtitle.setText(R.string.lock_sub_create);
         }
         dialog.setOnKeyListener((d, keyCode, event) -> onKey(keyCode, event));
+        if (cancel != null) dialog.setOnCancelListener(d -> cancel.run());
         dialog.show();
         render();
     }

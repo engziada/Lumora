@@ -22,7 +22,9 @@ public final class FocusKeeper {
 
     /** The adapter position of the item that holds the focus, or -1 when the list does not. */
     public static int focusedPosition(RecyclerView list) {
-        View focus = list.findFocus();
+        // findFocus() can return the RecyclerView itself or a nested child with
+        // non-RecyclerView layout params. Only a direct item has an adapter position.
+        View focus = list.getFocusedChild();
         if (focus == null) return -1;
         return list.getChildAdapterPosition(focus);
     }

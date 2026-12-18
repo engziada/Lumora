@@ -114,7 +114,7 @@ public final class SearchActivity extends AppCompatActivity {
         int[] rail = {R.string.search_appearance, R.string.search_wallpaper, R.string.search_audio,
                 R.string.shows_label, R.string.search_lock, R.string.search_assistant,
                 R.string.search_home_setup, R.string.search_system, R.string.search_tools,
-                R.string.search_device, R.string.search_adb, R.string.search_updates};
+                R.string.search_device, R.string.search_adb, R.string.search_updates, R.string.sec_usage};
         for (int i = 0; i < rail.length; i++) {
             String label = getString(rail[i]);
             final int section = i;

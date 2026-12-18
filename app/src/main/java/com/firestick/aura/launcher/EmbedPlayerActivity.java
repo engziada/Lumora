@@ -36,6 +36,48 @@ import com.firestick.aura.launcher.player.EmbedKeys;
 public final class EmbedPlayerActivity extends Activity {
     private static final long HINT_MS = 2500L;
     private WebView web;
+    private Movie movie;
+    private android.content.SharedPreferences store;
+    private boolean tracking, completed;
+    private long resumeMs, positionMs, durationMs, savedMs;
+    private final Runnable sample = this::sampleVideo;
+
+    private void sampleVideo() {
+        if (!tracking || web == null || completed) return;
+        String script = "(function(){var v=document.querySelector('video');"
+                + "if(!v||v.readyState<1||!isFinite(v.duration)||v.duration<=0)return null;"
+                + "var start=" + resumeMs + "/1000;"
+                + "if(start>0&&start<v.duration&&!v.ended)v.currentTime=start;"
+                + "return [Math.round(v.currentTime*1000),Math.round(v.duration*1000),v.ended];})()";
+        web.evaluateJavascript(script, value -> {
+            if (!tracking || web == null || completed) return;
+            try {
+                org.json.JSONArray snapshot = new org.json.JSONArray(value);
+                long at = snapshot.getLong(0), length = snapshot.getLong(1);
+                if (length > 0 && at >= 0 && at <= length) {
+                    resumeMs = 0;
+                    positionMs = at;
+                    durationMs = length;
+                    if (snapshot.optBoolean(2)) {
+                        completed = true;
+                        MovieLibrary.finish(store, movie);
+                        return;
+                    }
+                    if (Math.abs(positionMs - savedMs) >= 15000 && !MovieLibrary.finished(positionMs, durationMs))
+                        savePosition();
+                }
+            } catch (org.json.JSONException | NullPointerException unavailable) {
+                // The page has not exposed a video yet.
+            }
+            handler.postDelayed(sample, 1000);
+        });
+    }
+
+    private void savePosition() {
+        if (completed || positionMs <= 0) return;
+        MovieLibrary.remember(store, movie, positionMs, durationMs);
+        savedMs = positionMs;
+    }
     private LinearLayout bar;
     private TextView hint;
     private boolean barShowing;
@@ -45,12 +87,14 @@ public final class EmbedPlayerActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Movie movie = MovieLibrary.fromJson(getIntent().getStringExtra(MoviePlayerActivity.EXTRA_MOVIE));
+        movie = MovieLibrary.fromJson(getIntent().getStringExtra(MoviePlayerActivity.EXTRA_MOVIE));
         String url = getIntent().getStringExtra(MoviePlayerActivity.EXTRA_URL);
         if (movie == null || url == null || !MovieSources.embedHostAllowed(url)) {
             finish();
             return;
         }
+        store = getSharedPreferences(MovieLibrary.PREFS, MODE_PRIVATE);
+        resumeMs = MovieLibrary.resumeAt(store, movie.key());
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
         web = new WebView(this);
@@ -222,13 +266,20 @@ public final class EmbedPlayerActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        tracking = false;
+        handler.removeCallbacks(sample);
+        savePosition();
         if (web != null) web.onPause();
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
+        if (web != null) {
+            web.onResume();
+            tracking = true;
+            handler.post(sample);
+        }
     }
 
     @Override protected void onDestroy() {

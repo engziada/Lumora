@@ -93,6 +93,7 @@ final class QuickMenu {
         addTile(tiles, R.drawable.ic_qa_screenshot, R.string.qa_screenshot, 2);
         addTile(tiles, R.drawable.ic_qa_restart, R.string.qa_power, 3);
         addTile(tiles, R.drawable.ic_qa_wifi, R.string.qa_wifi, 4);
+        addTile(tiles, R.drawable.ic_qa_recent, R.string.bg_apps, 5);
 
         boolean ready = QuickActionService.isRunning();
         ((TextView) dialog.findViewById(R.id.txtQuickStatus)).setText(ready ? R.string.quick_status_ready : R.string.quick_status_setup);
@@ -147,6 +148,7 @@ final class QuickMenu {
         });
         tile.setOnClickListener(v -> {
             SoundManager.playClick(v, preferences);
+            if (section == 5) { backgroundApps(); return; }
             if (selected != section || detail.getChildCount() == 0) showDetail(section, true);
         });
         tile.setOnKeyListener((v, code, event) -> {
@@ -263,6 +265,9 @@ final class QuickMenu {
                 action(activity.getString(clearing ? R.string.qa_memory_running : R.string.qa_clear_now), this::authorizeClearMemory);
                 detail.getChildAt(detail.getChildCount() - 1).setEnabled(!clearing);
             }
+        } else if (section == 5) {
+            heading(R.string.bg_apps, R.string.bg_subtitle);
+            action(activity.getString(R.string.bg_view), this::backgroundApps);
         } else if (section == 2) {
             heading(R.string.qa_screenshot, R.string.qa_capture_sub);
             note(activity.getString(R.string.qa_capture_note));
@@ -374,6 +379,11 @@ final class QuickMenu {
      * Asks the system to stop cached processes of every launchable app. Android only kills
      * background processes, so the foreground app (Lumora) is unaffected.
      */
+    private void backgroundApps() {
+        dismiss();
+        com.firestick.aura.launcher.ui.BackgroundApps.show(activity, preferences, android.os.AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
     private void authorizeClearMemory() {
         if (preferences.getLockedApps().isEmpty()) {
             clearMemory();

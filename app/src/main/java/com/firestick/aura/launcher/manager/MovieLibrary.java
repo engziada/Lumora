@@ -125,7 +125,7 @@ public final class MovieLibrary {
     private static final Pattern HOURS = Pattern.compile("(\\d+)\\s*h");
     private static final Pattern MINUTES = Pattern.compile("(\\d+)\\s*m");
     private static final String HISTORY = "history", HIDDEN = "hidden";
-    private static final int ROWS = 40, HISTORY_MAX = 12;
+    private static final int ROWS = 40, HISTORY_MAX = 200;
     /** Titles read from a source before the day's page is cut from them. */
     private static final int PAGE_ROWS = 120, PARSED_MAX = 240;
     /** Pluto films released before this year are left out: the tab is for recent films. */
@@ -213,7 +213,7 @@ public final class MovieLibrary {
         if (movies.isEmpty()) {
             byte[] body = part.fetch.get();
             movies = body == null ? Collections.emptyList()
-                    : slice(part.parse.apply(new String(body, StandardCharsets.UTF_8)), shelf);
+                    : part.parse.apply(new String(body, StandardCharsets.UTF_8));
             if (!movies.isEmpty()) Http.writeFile(file, body);
             else if (file.exists()) movies = readPart(file, part, shelf);
         }
@@ -223,7 +223,7 @@ public final class MovieLibrary {
     private static List<Movie> readPart(File file, Part part, Shelf shelf) {
         byte[] data = Http.readFile(file);
         return data == null ? Collections.emptyList()
-                : slice(part.parse.apply(new String(data, StandardCharsets.UTF_8)), shelf);
+                : part.parse.apply(new String(data, StandardCharsets.UTF_8));
     }
 
     /**
@@ -252,7 +252,7 @@ public final class MovieLibrary {
         } finally {
             pool.shutdownNow();
         }
-        return interleave(lists, MIX_MAX);
+        return interleave(lists, MIX_MAX * 4);
     }
 
     static final int MIX_MAX = 120;
@@ -345,27 +345,37 @@ public final class MovieLibrary {
         return Math.min(Math.max(shelf.size * 2, PAGE_ROWS), PARSED_MAX);
     }
 
-    /**
-     * The page a shelf shows today: the newest titles stay at the front and the rest of the shelf
-     * moves from day to day, so a shelf he opens every day is not the same list every day.
-     */
-    static List<Movie> slice(List<Movie> movies, Shelf shelf) {
-        return daily(movies, day());
+    private static final Pattern MONO = Pattern.compile(
+            "(?i)(?:\\b(?:black[\\s-]*(?:and|&|/)[\\s-]*white|b\\s*[&/]\\s*w|monochrome|gr[ae]yscale)\\b|أبيض وأسود)");
+
+    static boolean monochrome(String text) {
+        return text != null && MONO.matcher(text).find();
     }
 
-    /** Days since 1970 in local time: one number per day, the same for every shelf. */
-    static long day() {
-        return java.time.LocalDate.now().toEpochDay();
+    private static boolean monochrome(JSONObject row) {
+        for (String key : Arrays.asList("color", "colour", "colorFormat", "colorType", "colorInfo")) {
+            String value = row.optString(key);
+            if (monochrome(value) || value.equalsIgnoreCase("bw")) return true;
+        }
+        return row.optBoolean("blackAndWhite") || row.optBoolean("isBlackAndWhite");
     }
 
-    static List<Movie> daily(List<Movie> movies, long day) {
-        if (movies.size() <= ROWS) return movies;
-        int head = ROWS / 2, tail = ROWS - head;
-        int room = movies.size() - head - tail;
-        int start = head + (room > 0 ? (int) Math.floorMod(day * 13, room + 1) : 0);
-        List<Movie> page = new ArrayList<>(ROWS);
-        page.addAll(movies.subList(0, head));
-        page.addAll(movies.subList(start, start + tail));
+    public static boolean excluded(Movie movie, Set<String> excluded) {
+        return excluded.contains(movie.id) || excluded.contains(movie.key())
+                || monochrome(movie.title) || monochrome(movie.description) || monochrome(movie.genre);
+    }
+
+    /** Shuffle the full cached pool before filtering. A removal promotes the next eligible card. */
+    public static List<Movie> page(List<Movie> pool, Set<String> excluded, long seed, boolean mature) {
+        List<Movie> deck = new ArrayList<>(pool);
+        Collections.shuffle(deck, new Random(seed));
+        List<Movie> page = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Movie movie : deck) {
+            if (excluded(movie, excluded) || !seen.add(movie.key())) continue;
+            page.add(movie);
+            if (page.size() == (mature ? MIX_MAX : ROWS)) break;
+        }
         return page;
     }
 
@@ -375,10 +385,8 @@ public final class MovieLibrary {
             String url;
             if (Movie.EPORNER.equals(movie.source)) {
                 url = MovieSources.epornerEmbed(movie.id);
-            } else if (Movie.JELLYFIN.equals(movie.source) && sources.serverReady()) {
-                url = MovieSources.jellyfinStream(MovieSources.cleanBase(sources.serverUrl()), movie.id, sources.serverKey());
-            } else if (Movie.STASH.equals(movie.source) && sources.serverReady()) {
-                url = MovieSources.stashStream(MovieSources.cleanBase(sources.serverUrl()), movie.id, sources.serverKey());
+            } else if (Movie.JELLYFIN.equals(movie.source) || Movie.STASH.equals(movie.source)) {
+                url = sources.personalStream(movie);
             } else if (movie.isPluto()) {
                 PlutoSession session = PlutoSession.get(cacheRoot);
                 url = session == null || !ID.matcher(movie.id).matches() ? null : session.playUrl(movie.id);
@@ -411,7 +419,7 @@ public final class MovieLibrary {
             Set<String> seen = new HashSet<>();
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
-                if (item == null || !"movie".equals(item.optString("type"))) continue;
+                if (item == null || monochrome(item) || !"movie".equals(item.optString("type"))) continue;
                 String id = item.optString("_id"), title = cleanText(item.optString("name"));
                 if (!ID.matcher(id).matches() || title.isEmpty() || !seen.add(id)) continue;
                 String rating = item.optString("rating").trim();
@@ -464,7 +472,7 @@ public final class MovieLibrary {
         String query = BASE + (shelf.query.isEmpty() ? "" : " AND " + shelf.query)
                 + (shelf.mature ? "" : " AND NOT " + MATURE);
         return "https://archive.org/advancedsearch.php?q=" + encode(query)
-                + "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=runtime&fl%5B%5D=description"
+                + "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=runtime&fl%5B%5D=description&fl%5B%5D=color"
                 + "&sort%5B%5D=" + (shelf.recentlyAdded ? "addeddate+desc" : "downloads+desc")
                 + "&rows=" + rows + "&output=json";
     }
@@ -476,7 +484,7 @@ public final class MovieLibrary {
             Set<String> seen = new HashSet<>();
             for (int i = 0; i < docs.length(); i++) {
                 JSONObject doc = docs.optJSONObject(i);
-                if (doc == null) continue;
+                if (doc == null || monochrome(doc)) continue;
                 String id = doc.optString("identifier"), title = cleanText(text(doc, "title"));
                 if (!ID.matcher(id).matches() || title.isEmpty() || !seen.add(id)) continue;
                 Matcher year = YEAR.matcher(text(doc, "year"));
@@ -586,19 +594,20 @@ public final class MovieLibrary {
     }
 
     public static long resumeAt(SharedPreferences prefs, String id) {
-        for (Resume entry : history(prefs)) if (entry.movie.id.equals(id)) return entry.position;
+        for (Resume entry : history(prefs)) if (entry.movie.key().equals(id) || entry.movie.id.equals(id)) return entry.position;
         return 0;
     }
 
     /** A film watched to its closing credits; it leaves every shelf. */
     public static boolean finished(long position, long duration) {
-        return duration > 0 && (duration - position < 180_000L || position > duration * 0.95);
+        return duration > 0 && position >= duration * 0.95;
     }
 
     public static void remember(SharedPreferences prefs, Movie movie, long position, long duration) {
+        if (position <= 0 || excluded(movie, hidden(prefs))) return;
         SharedPreferences.Editor edit = prefs.edit()
                 .putString(HISTORY, remember(prefs.getString(HISTORY, "[]"), movie, position, duration));
-        if (finished(position, duration)) edit.putStringSet(HIDDEN, withId(hidden(prefs), movie.id));
+        if (finished(position, duration)) edit.putStringSet(HIDDEN, withId(hidden(prefs), movie.key()));
         edit.apply();
     }
 
@@ -610,7 +619,7 @@ public final class MovieLibrary {
     /** Takes the film off Continue watching and every shelf until {@link #showHidden} is called. */
     public static void hide(SharedPreferences prefs, Movie movie) {
         prefs.edit().putString(HISTORY, remember(prefs.getString(HISTORY, "[]"), movie, 0, 0))
-                .putStringSet(HIDDEN, withId(hidden(prefs), movie.id)).apply();
+                .putStringSet(HIDDEN, withId(hidden(prefs), movie.key())).apply();
     }
 
     public static Set<String> hidden(SharedPreferences prefs) {
@@ -627,7 +636,7 @@ public final class MovieLibrary {
     /** The shelf's films without the hidden and finished ones. */
     public static List<Movie> visible(List<Movie> movies, Set<String> hidden) {
         List<Movie> shown = new ArrayList<>(movies.size());
-        for (Movie movie : movies) if (!hidden.contains(movie.id)) shown.add(movie);
+        for (Movie movie : movies) if (!excluded(movie, hidden)) shown.add(movie);
         return shown;
     }
 
@@ -637,20 +646,21 @@ public final class MovieLibrary {
     }
 
     /**
-     * Puts the film first when it stopped after the first minute and before the closing credits;
+     * Puts the film first when playback has started and before the closing credits;
      * otherwise it leaves the list. Keeps the latest {@value #HISTORY_MAX}.
      */
     static String remember(String json, Movie movie, long position, long duration) {
         JSONArray next = new JSONArray();
         boolean finished = finished(position, duration);
         try {
-            if (position >= 60_000L && !finished) {
+            if (position > 0 && !finished) {
                 next.put(toJson(movie).put("position", position).put("duration", Math.max(0L, duration)));
             }
             JSONArray old = new JSONArray(json);
             for (int i = 0; i < old.length() && next.length() < HISTORY_MAX; i++) {
                 JSONObject entry = old.optJSONObject(i);
-                if (entry != null && !movie.id.equals(entry.optString("id"))) next.put(entry);
+                if (entry != null && !(movie.id.equals(entry.optString("id"))
+                        && movie.source.equals(entry.optString("source", Movie.ARCHIVE)))) next.put(entry);
             }
         } catch (Exception malformed) {
             // A damaged list starts over with this film.

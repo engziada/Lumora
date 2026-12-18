@@ -112,6 +112,15 @@
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Lumora.Eyebrow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="5dp"
+                            android:textColor="@color/nova_text_muted"
+                            android:text="@string/group_look" />
+
+                        <TextView
                             android:id="@+id/secAppearance"
                             style="@style/Lumora.SectionRow"
                             android:text="@string/sec_appearance"
@@ -133,11 +142,36 @@
                             app:drawableTint="@color/nova_accent" />
 
                         <TextView
+                            style="@style/Lumora.Eyebrow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="5dp"
+                            android:textColor="@color/nova_text_muted"
+                            android:text="@string/group_watch" />
+
+                        <TextView
                             android:id="@+id/secShows"
                             style="@style/Lumora.SectionRow"
                             android:text="@string/sec_shows"
                             app:drawableStartCompat="@drawable/ic_nav_shows"
                             app:drawableTint="@color/nova_accent" />
+
+                        <TextView
+                            android:id="@+id/secUsage"
+                            style="@style/Lumora.SectionRow"
+                            android:text="@string/sec_usage"
+                            app:drawableStartCompat="@drawable/ic_web"
+                            app:drawableTint="@color/nova_accent" />
+
+                        <TextView
+                            style="@style/Lumora.Eyebrow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="5dp"
+                            android:textColor="@color/nova_text_muted"
+                            android:text="@string/group_control" />
 
                         <TextView
                             android:id="@+id/secLock"
@@ -152,6 +186,15 @@
                             android:text="@string/sec_assistant"
                             app:drawableStartCompat="@drawable/ic_assistant"
                             app:drawableTint="@color/nova_accent" />
+
+                        <TextView
+                            style="@style/Lumora.Eyebrow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="5dp"
+                            android:textColor="@color/nova_text_muted"
+                            android:text="@string/group_support" />
 
                         <TextView
                             android:id="@+id/secSetup"
@@ -759,6 +802,19 @@
 
                     <LinearLayout
                         android:id="@+id/setupRows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+
+                <ScrollView
+                    android:id="@+id/panelUsage"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scrollbars="vertical"
+                    android:visibility="gone">
+                    <LinearLayout
+                        android:id="@+id/usageRows"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />

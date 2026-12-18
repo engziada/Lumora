@@ -129,7 +129,7 @@ public final class IconService {
         }
         io.execute(() -> {
             Bitmap bitmap = readDisk(packageName);
-            if (bitmap == null && !recentlyMissed(packageName)) {
+            if (bitmap == null && AutoTraffic.optional() && !recentlyMissed(packageName)) {
                 int attempts = 0;
                 for (String slug : candidates(packageName, label)) {
                     if (attempts++ >= MAX_ATTEMPTS) break;
@@ -139,7 +139,7 @@ public final class IconService {
                         break;
                     }
                 }
-                if (bitmap == null) markMiss(packageName);
+                if (bitmap == null && AutoTraffic.optional()) markMiss(packageName);
             }
             List<Callback> queue;
             synchronized (waiters) {
@@ -207,7 +207,7 @@ public final class IconService {
                 data = Http.readFile(file);
             }
             if (data == null) {
-                data = Http.get(CDN + "/metadata.json", 6000, 20000);
+                data = AutoTraffic.optional() ? Http.get(CDN + "/metadata.json", 6000, 20000) : null;
                 if (data != null) Http.writeFile(file, data);
                 else if (file.exists()) data = Http.readFile(file);
             }
@@ -251,6 +251,7 @@ public final class IconService {
     }
 
     private Bitmap download(String slug) {
+        if (!AutoTraffic.optional()) return null;
         byte[] data = Http.get(CDN + "/png/" + slug + ".png", 4000, 8000);
         // Fresh 512 px download: sample to 128 px, which is plenty for a 42 dp tile.
         return data == null ? null : decode(data, 4);

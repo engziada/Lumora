@@ -1,0 +1,32 @@
+<resources>
+    <item type="id" name="usageControls" />
+    <string name="pluto_only">18+ channels · Pluto TV only</string>
+    <string name="bg_apps">Background apps</string>
+    <string name="bg_subtitle">Choose an app, then select Force stop in system settings. Fire OS limits which running apps are visible.</string>
+    <string name="bg_running">Running</string>
+    <string name="bg_recent">Recent</string>
+    <string name="bg_explain">Recent means used in the last 24 hours. Select an app for system controls, including Force stop when available.</string>
+    <string name="bg_none">No background apps visible. Allow usage access to include recent apps, or open all installed apps.</string>
+    <string name="manage_apps">Manage installed apps</string>
+    <string name="bg_view">View background apps</string>
+    <string name="group_look">Personalization</string>
+    <string name="group_watch">TV and data</string>
+    <string name="group_control">Access and controls</string>
+    <string name="group_support">Device and support</string>
+    <string name="sec_usage">Data usage</string>
+    <string name="report_title">Top apps · Last 30 days</string>
+    <string name="report_refresh">Refresh app usage</string>
+    <string name="report_reading">Reading device network history…</string>
+    <string name="report_empty">No network history was returned for this period.</string>
+    <string name="report_unavailable">Network history is unavailable on this device.</string>
+    <string name="report_access">Allow usage access to rank apps. Your history stays on this device. On Fire TV, the ADB command below grants access to this installation.</string>
+    <string name="report_request">Open usage access settings</string>
+    <string name="report_total">%1$s total · %2$s · Includes local traffic. Device history may cover fewer than 30 days.</string>
+    <string name="report_detail">%1$s downloaded  ·  %2$s uploaded</string>
+    <string name="report_rank">%1$d.   %2$s   ·   %3$s</string>
+    <string name="report_wifi">Wi-Fi</string>
+    <string name="report_lan">Ethernet</string>
+    <string name="report_networks">Wi-Fi and Ethernet</string>
+    <string name="report_manage">Open app settings</string>
+    <string name="report_shared">This traffic belongs to a system or shared account.</string>
+</resources>

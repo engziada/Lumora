@@ -48,6 +48,16 @@ public final class MovieSources {
     public String serverType() { return STASH.equals(prefs.getString(SERVER_TYPE, JELLYFIN)) ? STASH : JELLYFIN; }
     public String serverUrl() { return prefs.getString(SERVER_URL, ""); }
     public String serverKey() { return secrets.getString(SERVER_KEY, ""); }
+    /** Resolve only items belonging to the currently selected personal library. */
+    public String personalStream(Movie movie) {
+        if (!serverReady() || !movie.source.equals(serverType())) return null;
+        if (JELLYFIN.equals(movie.source) && movie.id.matches("[A-Za-z0-9]{8,64}"))
+            return jellyfinStream(cleanBase(serverUrl()), movie.id, serverKey());
+        if (STASH.equals(movie.source) && movie.id.matches("[0-9]{1,12}"))
+            return stashStream(cleanBase(serverUrl()), movie.id, serverKey());
+        return null;
+    }
+
     public boolean serverReady() { return !serverUrl().isEmpty() && validServer(serverUrl()); }
 
     public void setServer(String type, String url, String key) {

@@ -1,4 +1,15 @@
-# Lumora — v5.9.1
+# Lumora — v5.9.9
+
+Settings → Data usage ranks apps by combined download and upload over the last 30 days of available Wi-Fi and Ethernet history.
+The optional Usage Access permission also enables a recent-app fallback when Fire OS hides background processes.
+Select an app in Quick menu → Background apps and choose Force stop in its system settings.
+Data usage and previews shows Lumora’s own daily and monthly Wi-Fi estimates.
+Data Saver keeps online wallpapers and manual playback, switches automatic Home video to Particles,
+and skips live previews, channel probes and new poster and icon downloads. Cached art stays available.
+IPTV previews default on and stop after two minutes on a channel. Data Saver, reduced motion and the lock still take precedence.
+Home video previews stop after 15 seconds. Full-screen playback is unaffected.
+IPTV sources defaults to Pluto TV for 18+ channels. Turn off the Pluto-only filter to include other selected lists.
+
 
 ![Android CI](https://github.com/engziada/Lumora/actions/workflows/android-build.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-E3A15A)
@@ -167,8 +178,7 @@ grant one permission once from a computer (Developer options › ADB debugging o
 ```
 
 Lumora then enables its own service, adding it to any services already enabled, and re-enables it
-if Fire OS turns it off. The service receives window events only from `com.amazon.tv.launcher`
-and `com.amazon.firehomestarter`, looks only at the Menu key, and never reads screen content.
+if Fire OS turns it off. Normally, the service listens for stock Home window changes and the Menu key.
 
 Limits:
 

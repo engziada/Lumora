@@ -53,7 +53,7 @@ public class WallpaperManager {
     private final List<String> playlist = new ArrayList<>();
     private String playlistKey = "";
     private int sceneIndex, urlIndex, generation;
-    private boolean rotating, destroyed;
+    private volatile boolean rotating, destroyed;
     private long fadeToken;
     private Bitmap shown, pending;
 
@@ -103,7 +103,7 @@ public class WallpaperManager {
     }
 
     public void next() {
-        if (destroyed) return;
+        if (destroyed || !AutoTraffic.awake()) return;
         int request = ++generation;
         String url = preferences.isOnlineWallpapers() ? nextUrl() : null;
         if (url != null) loadOnlineWallpaper(url, request);
@@ -171,6 +171,7 @@ public class WallpaperManager {
 
     private void loadOnlineWallpaper(String url, int request) {
         executor.execute(() -> {
+            if (!rotating || destroyed || !AutoTraffic.awake()) return;
             File file = new File(new File(context.getCacheDir(), "wallpapers"), Http.sha1(url) + ".jpg");
             byte[] data = file.exists() && file.length() > 0 ? Http.readFile(file) : null;
             if (data == null) {

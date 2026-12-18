@@ -75,10 +75,22 @@ public final class StreamAvailability {
     }
 
     public static void check(String url, Callback callback) {
-        check(url, Collections.emptyMap(), callback);
+        check(url, Collections.emptyMap(), new Scan(), callback);
     }
 
-    private static void check(String url, Map<String, String> headers, Callback callback) {
+    public static final class Scan {
+        private volatile boolean cancelled;
+        private final java.util.Set<HttpURLConnection> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        public void cancel() {
+            cancelled = true;
+            for (HttpURLConnection request : active) request.disconnect();
+            active.clear();
+        }
+    }
+
+    private static void check(String url, Map<String, String> headers, Scan scan, Callback callback) {
+        if (scan.cancelled) return;
         String cacheKey = key(url, headers);
         synchronized (CACHE) {
             Result result = CACHE.get(cacheKey);
@@ -89,7 +101,9 @@ public final class StreamAvailability {
         }
         try {
             IO.execute(() -> {
-                boolean reachable = probe(url, headers);
+                if (scan.cancelled || !AutoTraffic.optional()) return;
+                boolean reachable = probe(url, headers, scan);
+                if (scan.cancelled || !AutoTraffic.optional()) return;
                 synchronized (CACHE) {
                     put(cacheKey, new Result(reachable, System.currentTimeMillis()));
                 }
@@ -132,17 +146,18 @@ public final class StreamAvailability {
         });
     }
 
-    public static void checkChannel(IptvChannel channel, Callback callback) {
-        checkFeed(channel, 0, callback);
+    public static void checkChannel(IptvChannel channel, Scan scan, Callback callback) {
+        checkFeed(channel, 0, scan, callback);
     }
 
-    private static void checkFeed(IptvChannel channel, int index, Callback callback) {
+    private static void checkFeed(IptvChannel channel, int index, Scan scan, Callback callback) {
+        if (scan.cancelled) return;
         List<String> urls = channel.streamUrls;
         if (index >= urls.size()) { callback.onChecked(false); return; }
-        check(urls.get(index), headers(channel, urls.get(index)), reachable -> {
+        check(urls.get(index), headers(channel, urls.get(index)), scan, reachable -> {
             if (Boolean.TRUE.equals(reachable)) callback.onChecked(true);
             else if (reachable == null) callback.onChecked(null);
-            else checkFeed(channel, index + 1, callback);
+            else checkFeed(channel, index + 1, scan, callback);
         });
     }
 
@@ -240,12 +255,14 @@ public final class StreamAvailability {
         }
     }
 
-    private static boolean probe(String url, Map<String, String> headers) {
+    private static boolean probe(String url, Map<String, String> headers, Scan scan) {
         HttpURLConnection connection = null;
         try {
             URL endpoint = new URL(url);
             if (!"https".equals(endpoint.getProtocol()) && !"http".equals(endpoint.getProtocol())) return false;
             connection = (HttpURLConnection) endpoint.openConnection();
+            scan.active.add(connection);
+            if (scan.cancelled || !AutoTraffic.optional()) return false;
             connection.setConnectTimeout(2500);
             connection.setReadTimeout(2500);
             connection.setRequestProperty("Range", "bytes=0-1023");
@@ -261,7 +278,7 @@ public final class StreamAvailability {
         } catch (Exception unavailable) {
             return false;
         } finally {
-            if (connection != null) connection.disconnect();
+            if (connection != null) { scan.active.remove(connection); connection.disconnect(); }
         }
     }
 

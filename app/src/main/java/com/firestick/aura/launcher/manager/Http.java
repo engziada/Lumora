@@ -28,6 +28,7 @@ public final class Http {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
+            if (!AutoTraffic.begin(connection)) return null;
             connection.setConnectTimeout(connectTimeoutMs);
             connection.setReadTimeout(readTimeoutMs);
             connection.setInstanceFollowRedirects(true);
@@ -39,7 +40,7 @@ public final class Http {
         } catch (Exception exception) {
             return null;
         } finally {
-            if (connection != null) connection.disconnect();
+            if (connection != null) { AutoTraffic.end(connection); connection.disconnect(); }
         }
     }
 
@@ -57,9 +58,15 @@ public final class Http {
 
     /** Like {@link #getBounded(String, int, int, int)}, with extra request headers such as Authorization. */
     public static byte[] getBounded(String url, int connectMs, int readMs, int maxBytes, Map<String, String> headers) {
+        return getBounded(url, connectMs, readMs, maxBytes, headers, true);
+    }
+
+    static byte[] getBounded(String url, int connectMs, int readMs, int maxBytes, Map<String, String> headers, boolean redirects) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
+            if (!AutoTraffic.begin(connection)) return null;
+            connection.setInstanceFollowRedirects(redirects);
             connection.setConnectTimeout(connectMs);
             connection.setReadTimeout(readMs);
             connection.setRequestProperty("User-Agent", USER_AGENT);
@@ -77,7 +84,7 @@ public final class Http {
                 return out.toByteArray();
             }
         } catch (Exception unavailable) { return null; }
-        finally { if (connection != null) connection.disconnect(); }
+        finally { if (connection != null) { AutoTraffic.end(connection); connection.disconnect(); } }
     }
 
     /** Writes through a temporary file so a crash never leaves a truncated cache entry. */
@@ -105,7 +112,7 @@ public final class Http {
         }
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
+    static byte[] readAll(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[16 * 1024];
         int read;

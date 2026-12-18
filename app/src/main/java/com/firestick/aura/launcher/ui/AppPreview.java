@@ -46,6 +46,11 @@ public final class AppPreview {
     private String currentLabel = "";
     private String country;
     private Provider provider;
+    private final Runnable expire = this::expireVideo;
+    private void expireVideo() {
+        discardPlayer();
+        panel.setVisibility(View.GONE);
+    }
     private final Runnable reveal = this::reveal;
     private WebView player;
 
@@ -118,6 +123,8 @@ public final class AppPreview {
 
     public void focus(String packageName, String label) {
         int content = preferences.getPanelContent();
+        if (content == PreferenceManager.PANEL_CONTENT_VIDEOS && preferences.dataSaver())
+            content = PreferenceManager.PANEL_CONTENT_PARTICLES;
         if (content == PreferenceManager.PANEL_CONTENT_OFF
                 || (preferences.isLocked(packageName) && content != PreferenceManager.PANEL_CONTENT_PARTICLES)) {
             hide();
@@ -165,8 +172,8 @@ public final class AppPreview {
     }
 
     private void reveal() {
-        if (provider == null && preferences.getPanelContent() != PreferenceManager.PANEL_CONTENT_PARTICLES) return;
-        if (preferences.getPanelContent() == PreferenceManager.PANEL_CONTENT_PARTICLES) {
+        if (!com.firestick.aura.launcher.manager.AutoTraffic.awake()) return;
+        if (provider == null) {
             // Offline generative ambient: never let the WebView paint over the generator.
             discardPlayer();
             status.setVisibility(View.GONE);
@@ -207,9 +214,11 @@ public final class AppPreview {
                 + "onReady:function(){p.mute();p.playVideo()},"
                 + "onAutoplayBlocked:function(){log('blocked')},"
                 + "onError:function(e){log('error '+e.data);clearTimeout(timer);if(++failures<ids.length)timer=setTimeout(next,1500);else{p.stopVideo();log('blocked all videos')}},"
-                + "onStateChange:function(e){if(e.data===1){failures=0;log('playing '+ids[n]);clearTimeout(timer);timer=setTimeout(next,15000)}else if(e.data===0)next()}"
+                + "onStateChange:function(e){if(e.data===1){log('playing '+ids[n]);clearTimeout(timer)}else if(e.data===0){clearTimeout(timer);p.stopVideo()}}"
                 + "}})}setInterval(function(){if(p&&p.getCurrentTime)log('time '+p.getCurrentTime()+' muted '+p.isMuted())},5000);"
                 + "</script><script src='https://www.youtube.com/iframe_api'></script>";
+        if (!com.firestick.aura.launcher.manager.AutoTraffic.optional()) return;
+        panel.postDelayed(expire, com.firestick.aura.launcher.manager.AutoTraffic.PREVIEW_MS);
         WebView web = player();
         web.onResume();
         web.loadDataWithBaseURL("https://" + panel.getContext().getPackageName() + "/", html, "text/html", "UTF-8", null);
@@ -223,10 +232,8 @@ public final class AppPreview {
         generation++;
         if (pending != null) pending.cancel(true);
         panel.removeCallbacks(reveal);
-        if (player != null) {
-            player.loadUrl("about:blank");
-            player.onPause();
-        }
+        panel.removeCallbacks(expire);
+        discardPlayer();
         panel.setVisibility(View.GONE);
         current = null;
         currentLabel = "";

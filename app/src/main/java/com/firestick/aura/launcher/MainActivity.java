@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import com.firestick.aura.launcher.manager.AutoTraffic;
+import com.firestick.aura.launcher.manager.StreamAvailability;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -192,8 +194,19 @@ public class MainActivity extends AppCompatActivity
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 appPreview.hide();
                 screenOff = true;
+                if (currentTab == TAB_SHOWS) leaveGuide();
+                filterHandler.removeCallbacks(guideTick);
+                if (wallpapers != null) wallpapers.stop();
                 if (guidePreview != null) guidePreview.release();
-            } else homeView.post(MainActivity.this::updateAppPreview);
+            } else if (previewResumed) {
+                screenOff = false;
+                if (!screenOff && wallpapers != null) wallpapers.start();
+                homeView.post(MainActivity.this::updateAppPreview);
+                if (currentTab == TAB_SHOWS) {
+                    loadIptv();
+                    scheduleGuideTick();
+                }
+            }
         }
     };
     private boolean screenReceiverRegistered;
@@ -278,7 +291,7 @@ public class MainActivity extends AppCompatActivity
         moviesTab = new MoviesTab(this, preferences);
         greetingBlock = findViewById(R.id.greetingBlock);
         findViewById(R.id.iptvRefresh).setOnClickListener(v -> {
-            onlineScanGeneration++;
+            cancelOnlineScan();
             onlineScanRunning = false;
             onlineAttempted.clear();
             com.firestick.aura.launcher.manager.StreamAvailability.clear();
@@ -308,7 +321,7 @@ public class MainActivity extends AppCompatActivity
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 iptvSearchQuery = s == null ? "" : s.toString().trim().toLowerCase(java.util.Locale.ROOT);
-                onlineScanGeneration++;
+                cancelOnlineScan();
                 onlineScanRunning = false;
                 filterHandler.removeCallbacks(updateOnline);
                 filterHandler.postDelayed(updateOnline, 200);
@@ -375,8 +388,9 @@ public class MainActivity extends AppCompatActivity
             }
             if (currentTab != TAB_MOVIES) return false;
             View remembered = tabFocus.get(TAB_MOVIES);
-            return remembered != null && remembered.isShown() && inside(remembered, moviesPanel)
-                    && remembered.requestFocus();
+            if (remembered != null && remembered.isShown() && inside(remembered, moviesPanel)
+                    && remembered.requestFocus()) return true;
+            return moviesTab.focusFirst();
         });
         bindNavFocus(view);
     }
@@ -551,13 +565,18 @@ public class MainActivity extends AppCompatActivity
             else gridView.smoothScrollToPosition(0);
             return;
         }
+        if (currentTab == TAB_SHOWS) {
+            leaveGuide();
+            filterHandler.removeCallbacks(applyRail);
+        }
         currentTab = tab;
         applyTabVisibility();
         updateGreeting();
         updateNavSelection();
         if (tab == TAB_SHOWS) loadIptv();
-        else if (tab == TAB_MOVIES) moviesTab.show();
+        else if (tab == TAB_MOVIES) moviesTab.enter();
         else applyRows();
+        if (tab == TAB_MOVIES) { tabFocus.remove(tab); return; }
         View remembered = tabFocus.get(tab);
         if (remembered != null) remembered.post(() -> { if (remembered.isShown()) remembered.requestFocus(); });
     }
@@ -630,8 +649,10 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void registerScreenReceiver() {
+        IntentFilter screenEvents = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        screenEvents.addAction(Intent.ACTION_SCREEN_ON);
         ContextCompat.registerReceiver(this, screenReceiver,
-                new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
+                screenEvents, ContextCompat.RECEIVER_NOT_EXPORTED);
         screenReceiverRegistered = true;
     }
 
@@ -642,7 +663,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override protected void onDestroy() {
         filterHandler.removeCallbacksAndMessages(null);
-        onlineScanGeneration++;
+        cancelOnlineScan();
         if (quickMenu != null) quickMenu.dismiss();
         if (appPreview != null) appPreview.destroy();
         if (guidePreview != null) guidePreview.release();
@@ -679,7 +700,7 @@ public class MainActivity extends AppCompatActivity
         String sources = getSharedPreferences("iptv_sources", MODE_PRIVATE).getAll().toString();
         if (!sourceRevision.equals(sources)) { sourceRevision = sources; channelsLoaded = false; }
         previewResumed = true;
-        screenOff = false;
+        screenOff = !AutoTraffic.awake();
         // Keeps the quick-actions service on once WRITE_SECURE_SETTINGS has been granted over ADB.
         QuickAccess.ensureServiceEnabled(this);
         boolean changed = appliedHomeRevision != preferences.getHomeRevision();
@@ -694,7 +715,7 @@ public class MainActivity extends AppCompatActivity
         updateHomeIptvFavorites();
         if (currentTab == TAB_SHOWS) loadIptv();
         else if (currentTab == TAB_MOVIES) moviesTab.show();
-        if (wallpapers != null) wallpapers.start();
+        if (!screenOff && wallpapers != null) wallpapers.start();
         homeView.post(this::updateAppPreview);
         homePanel.post(() -> {
             if (lastHomeFocusTag != null && currentTab == TAB_HOME) {
@@ -708,7 +729,7 @@ public class MainActivity extends AppCompatActivity
         adultUnlocked = false;
         if (moviesTab != null) moviesTab.stop();
         if (ADULTS.equals(selectedIptvCategory)) selectedIptvCategory = "all";
-        onlineScanGeneration++;
+        cancelOnlineScan();
         onlineScanRunning = false;
         super.onStop();
     }
@@ -717,6 +738,7 @@ public class MainActivity extends AppCompatActivity
         if (countryPicker != null) countryPicker.dismiss();
         if (currentTab == TAB_HOME && getCurrentFocus() != null) lastHomeFocusTag = getCurrentFocus().getTag();
         previewResumed = false;
+        if (currentTab == TAB_SHOWS) leaveGuide();
         appPreview.hide();
         filterHandler.removeCallbacks(guideTick);
         filterHandler.removeCallbacks(applyRail);
@@ -743,7 +765,7 @@ public class MainActivity extends AppCompatActivity
     private void updateAppPreview() {
         if (appPreview == null) return;
         AppModel focusedHomeApp = focusedHeroApp;
-        if (!previewResumed || !hasWindowFocus() || currentTab != TAB_HOME || !homePanel.hasFocus()
+        if (!previewResumed || screenOff || !hasWindowFocus() || currentTab != TAB_HOME || !homePanel.hasFocus()
                 || !findViewById(R.id.homeHeroArea).getGlobalVisibleRect(new android.graphics.Rect())
                 || preferences.reducedMotion() || !preferences.isAppPreviewEnabled() || movingPackage != null || focusedHomeApp == null) {
             appPreview.hide();
@@ -779,6 +801,10 @@ public class MainActivity extends AppCompatActivity
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) quickMenu.show();
             return true;
         }
+        if (currentTab == TAB_MOVIES && event.getAction() == KeyEvent.ACTION_DOWN
+                && (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN)
+                && moviesTab.vertical(getCurrentFocus(), event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1))
+            return true;
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0
                 && movingPackage == null && heldAtGuideEdge(event.getKeyCode())) {
             return true;
@@ -877,7 +903,10 @@ public class MainActivity extends AppCompatActivity
             initialFocusPending = false;
             homeView.post(() -> {
                 RecyclerView.ViewHolder first = homeView.findViewHolderForAdapterPosition(0);
-                if (first != null) first.itemView.requestFocus();
+                if (first != null && currentTab == TAB_HOME) {
+                    first.itemView.setFocusableInTouchMode(true);
+                    first.itemView.requestFocus();
+                }
             });
         }
     }
@@ -1172,15 +1201,15 @@ public class MainActivity extends AppCompatActivity
         iptvRepository.loadCountries((countries, failed) -> {
             iptvCountriesLoading = false;
             if (isFinishing() || isDestroyed()) return;
-            if (failed || countries.isEmpty()) {
-                setShowsStatus(R.string.iptv_country_error);
-                return;
-            }
             iptvCountries.clear();
             iptvCountries.add(new IptvCountry("ALL", getString(R.string.iptv_all_countries), "", java.util.Collections.emptyList()));
-            iptvCountries.addAll(countries);
+            if (failed || countries.isEmpty()) {
+                String saved = preferences.getShowsCountry();
+                if (saved != null && saved.matches("[A-Za-z]{2}"))
+                    iptvCountries.add(new IptvCountry(saved, saved, java.util.Collections.emptyList()));
+            } else iptvCountries.addAll(countries);
             iptvCountriesLoaded = true;
-            selectInitialIptvCountry();
+            if (previewResumed && !screenOff && currentTab == TAB_SHOWS) selectInitialIptvCountry();
         });
     }
 
@@ -1219,11 +1248,12 @@ public class MainActivity extends AppCompatActivity
     private void loadCountryChannels(String countryCode) { loadCountryChannels(countryCode, false); }
 
     private void loadCountryChannels(String countryCode, boolean refresh) {
-        onlineScanGeneration++;
+        cancelOnlineScan();
         onlineScanRunning = false;
         onlineAttempted.clear();
         int request = ++iptvGeneration;
         channelsLoaded = false;
+        guidePreview.release();
         // Keep the existing rows attached while the next country loads. Clearing a focused
         // RecyclerView here makes Fire TV's D-pad focus jump to an unrelated control or vanish.
         // The loading status labels the transition; the new rows replace these atomically below.
@@ -1257,6 +1287,8 @@ public class MainActivity extends AppCompatActivity
             iptvLoadedAt = System.currentTimeMillis();
             buildRail();
             applyIptvFilters();
+            if (adultUnlocked && ADULTS.equals(selectedIptvCategory) && currentTab == TAB_SHOWS
+                    && findViewById(R.id.globalSearchButton).hasFocus()) focusGuideRow();
         };
         if (refresh) iptvRepository.refreshChannels(countryCode, loaded);
         else iptvRepository.loadChannels(countryCode, loaded);
@@ -1278,6 +1310,7 @@ public class MainActivity extends AppCompatActivity
         railView.setFocusable(false);
         railAdapter = new GuideRailAdapter(preferences, new GuideRailAdapter.Listener() {
             @Override public void onRest(String key) {
+                guidePreview.stop();
                 pendingRailKey = key;
                 filterHandler.removeCallbacks(applyRail);
                 // Adults asks for the code, so passing over it never opens it.
@@ -1312,6 +1345,9 @@ public class MainActivity extends AppCompatActivity
 
             @Override public void onFocus(IptvChannel channel) {
                 guideFocusedId = channel.id;
+                guideStatus();
+                filterHandler.removeCallbacks(nearby);
+                filterHandler.postDelayed(nearby, 350L);
                 updateGuideInfo();
             }
 
@@ -1373,7 +1409,7 @@ public class MainActivity extends AppCompatActivity
         pendingRailKey = null;
         Runnable apply = () -> {
             if (!key.equals(selectedIptvCategory)) {
-                onlineScanGeneration++;
+                cancelOnlineScan();
                 onlineScanRunning = false;
                 selectedIptvCategory = key;
                 guideFocusedId = Long.MIN_VALUE;
@@ -1386,6 +1422,18 @@ public class MainActivity extends AppCompatActivity
             LockPad.verify(this, preferences, getString(R.string.iptv_adults_unlock), () -> {
                 adultUnlocked = true;
                 apply.run();
+                int missing = iptvRepository.missingRestricted();
+                if (missing > 0 && !offeredRestricted) {
+                    offeredRestricted = true;
+                    Glass.info(this, getString(R.string.iptv_adults),
+                            getString(R.string.iptv_missing_lists, missing), null,
+                            getString(R.string.iptv_add_lists), () -> {
+                                if (!adultUnlocked || currentTab != TAB_SHOWS) return;
+                                iptvRepository.addRestricted();
+                                sourceRevision = getSharedPreferences("iptv_sources", MODE_PRIVATE).getAll().toString();
+                                loadCountryChannels(selectedIptvCountry);
+                            });
+                }
             });
         } else {
             apply.run();
@@ -1403,7 +1451,7 @@ public class MainActivity extends AppCompatActivity
     }
 
     private boolean focusGuideRowNow() {
-        if (guideAdapter.getItemCount() == 0) return false;
+        if (!previewResumed || currentTab != TAB_SHOWS || guideAdapter.getItemCount() == 0) return false;
         LinearLayoutManager layout = (LinearLayoutManager) showsView.getLayoutManager();
         int first = layout == null ? 0 : Math.max(0, layout.findFirstCompletelyVisibleItemPosition());
         int last = layout == null ? 0 : layout.findLastCompletelyVisibleItemPosition();
@@ -1461,7 +1509,7 @@ public class MainActivity extends AppCompatActivity
 
     /** The top of the guide: the focused (or first) channel, what is on, and the preview window. */
     private void updateGuideInfo() {
-        if (guideAdapter == null) return;
+        if (guideAdapter == null || !previewResumed || screenOff || currentTab != TAB_SHOWS) return;
         int position = guideAdapter.indexOf(guideFocusedId);
         IptvChannel channel = guideAdapter.get(position < 0 ? 0 : position);
         if (channel == null) {
@@ -1500,8 +1548,8 @@ public class MainActivity extends AppCompatActivity
             guideProgress.setVisibility(View.INVISIBLE);
             guideSynopsis.setText("");
         }
-        boolean playback = previewResumed && !screenOff && hasWindowFocus() && currentTab == TAB_SHOWS
-                && !preferences.reducedMotion() && (!channel.genres.contains("18+") || adultUnlocked);
+        boolean playback = showsView.hasFocus() && channelsLoaded && AutoTraffic.allowGuidePreview(preferences.guideAutoplay(), AutoTraffic.optional(),
+                hasWindowFocus(), preferences.reducedMotion(), channel.genres.contains("18+") && !adultUnlocked);
         guidePreview.show(channel, playback);
     }
 
@@ -1559,48 +1607,104 @@ public class MainActivity extends AppCompatActivity
         return false;
     }
 
-    private boolean adultUnlocked, onlineScanRunning;
-    private int onlineScanGeneration, offlineHidden;
+    private boolean adultUnlocked, onlineScanRunning, offeredRestricted;
+    private int onlineScanGeneration;
+    private final Runnable nearby = this::checkNearby;
+
+    private void leaveGuide() {
+        cancelOnlineScan();
+        iptvGeneration++;
+        iptvRepository.cancelLoads();
+        adultUnlocked = false;
+        if (ADULTS.equals(selectedIptvCategory)) {
+            selectedIptvCategory = "all";
+            guideFocusedId = Long.MIN_VALUE;
+            visibleChannels.clear();
+            guideAdapter.setItems(null);
+            railAdapter.setSelected("all");
+        }
+    }
+
+    private void checkNearby() {
+        if (!canScan() || !channelsLoaded || onlineScanRunning || visibleChannels.isEmpty()) return;
+        int anchor = Math.max(0, guideAdapter.indexOf(guideFocusedId));
+        List<IptvChannel> candidates = new ArrayList<>();
+        for (int i = Math.max(0, anchor - 2); i < Math.min(visibleChannels.size(), anchor + 8); i++) {
+            IptvChannel row = visibleChannels.get(i);
+            if (!FastGuide.isFast(row) && !onlineAttempted.contains(row.url)
+                    && StreamAvailability.cached(row) == null) candidates.add(row);
+        }
+        if (candidates.isEmpty()) return;
+        int generation = onlineScanGeneration;
+        onlineScanRunning = true;
+        onlineChecked = onlinePending = 0;
+        onlineTotal = candidates.size();
+        guideStatus();
+        for (int lane = 0; lane < Math.min(PROBE_LANES, candidates.size()); lane++)
+            scanOnline(candidates, lane, generation);
+    }
+
+    private void guideStatus() {
+        int index = guideAdapter.indexOf(guideFocusedId);
+        String count = index < 0 ? getString(R.string.guide_count, visibleChannels.size())
+                : getString(R.string.guide_position, index + 1, visibleChannels.size());
+        if (onlineScanRunning) count += "  ·  " + getString(R.string.online_progress, onlineChecked, onlineTotal);
+        else if (preferences.dataSaver()) count += "  ·  " + getString(R.string.data_saver);
+        else if (preferences.guideAutoplay() && !preferences.reducedMotion())
+            count += "  ·  " + getString(R.string.guide_preview_limit);
+        ((TextView) findViewById(R.id.onlineProgress)).setText(count);
+    }
     /** Feed checks in flight at once, and how often their results reach the list. */
-    private static final int PROBE_LANES = 6;
-    private static final long PROBE_APPLY_MS = 750L;
+    private StreamAvailability.Scan onlineScan = new StreamAvailability.Scan();
+
+    private void cancelOnlineScan() {
+        filterHandler.removeCallbacks(nearby);
+        onlineScanGeneration++;
+        onlineScan.cancel();
+        onlineScan = new StreamAvailability.Scan();
+        onlineScanRunning = false;
+        onlineAttempted.clear();
+        filterHandler.removeCallbacks(updateOnline);
+    }
+
+    private boolean canScan() {
+        return previewResumed && !screenOff && currentTab == TAB_SHOWS && AutoTraffic.optional();
+    }
+
+    private static final int PROBE_LANES = 2;
     /** Rows a scan already tried since the list loaded; a busy checker or a full cache cannot loop on them. */
     private final java.util.Set<String> onlineAttempted = new java.util.HashSet<>();
 
     private void scanOnline(List<IptvChannel> candidates, int offset, int generation) {
-        if (generation != onlineScanGeneration || isDestroyed()) return;
+        if (generation != onlineScanGeneration || isDestroyed() || !canScan()) return;
         if (offset >= candidates.size()) return;
         onlinePending++;
         IptvChannel candidate = candidates.get(offset);
         onlineAttempted.add(candidate.url);
-        com.firestick.aura.launcher.manager.StreamAvailability.checkChannel(candidate, reachable -> {
-            if (generation != onlineScanGeneration || isDestroyed()) return;
+        com.firestick.aura.launcher.manager.StreamAvailability.checkChannel(candidate, onlineScan, reachable -> {
+            if (generation != onlineScanGeneration || isDestroyed() || !canScan()) return;
             onlineChecked++;
             onlinePending--;
             if (offset + PROBE_LANES < candidates.size()) scanOnline(candidates, offset + PROBE_LANES, generation);
-            if (onlinePending == 0) onlineScanRunning = false;
-            // Results are applied in batches: rebuilding the guide on every answer made rows move
-            // under the highlight while he was navigating.
-            filterHandler.removeCallbacks(updateOnline);
-            filterHandler.postDelayed(updateOnline, PROBE_APPLY_MS);
+            if (onlinePending == 0) {
+                onlineScanRunning = false;
+                filterHandler.removeCallbacks(nearby);
+                filterHandler.postDelayed(nearby, 350L);
+            }
+            guideStatus();
+            // Reachability updates must not move a channel out from under the remote.
+            if (onlinePending == 0) guideAdapter.tick();
         });
     }
 
-    /**
-     * Shows the rows of the selected category. FAST rows always count as on air, a row a check has
-     * found dead is hidden, and a row not checked yet is listed at once as "Checking" rather than
-     * held back: on a first run the guide used to stay empty for minutes while the checks ran.
-     * Favorites stay listed whatever their state.
-     */
+    /** Keep even failed probes visible. A range request is not proof that a player cannot connect. */
     private void applyIptvFilters() {
-        if (guideAdapter == null || !channelsLoaded) return;
+        if (guideAdapter == null || !channelsLoaded || !previewResumed || screenOff || currentTab != TAB_SHOWS) return;
         String genre = selectedIptvCategory.startsWith("category:")
                 ? selectedIptvCategory.substring("category:".length()) : null;
         boolean favorites = "favorites".equals(selectedIptvCategory);
         List<IptvChannel> filtered = new ArrayList<>();
-        List<IptvChannel> unchecked = new ArrayList<>();
         boolean anyFavorite = false, anyAdult = false;
-        int offline = 0;
         for (IptvChannel channel : countryChannels) {
             if (channel.genres.contains("18+") && (!adultUnlocked || !ADULTS.equals(selectedIptvCategory))) continue;
             if (channel.isFavorite) anyFavorite = true;
@@ -1609,39 +1713,21 @@ public class MainActivity extends AppCompatActivity
             if (genre != null && !hasGenre(channel, genre)) continue;
             if (!iptvSearchQuery.isEmpty()
                     && !channel.name.toLowerCase(java.util.Locale.ROOT).contains(iptvSearchQuery)) continue;
-            // FAST lineups are curated and on air around the clock; probing hundreds of redirects
-            // would only load the relay, so they count as online.
-            Boolean online = FastGuide.isFast(channel) ? Boolean.TRUE
-                    : com.firestick.aura.launcher.manager.StreamAvailability.cached(channel);
-            if (online == null && !onlineAttempted.contains(channel.url)) unchecked.add(channel);
-            if (Boolean.FALSE.equals(online) && !favorites) offline++;
-            if (favorites || online == null || Boolean.TRUE.equals(online)) filtered.add(channel);
-        }
-        offlineHidden = offline;
-        if (!onlineScanRunning && !unchecked.isEmpty()) {
-            onlineScanRunning = true;
-            int generation = onlineScanGeneration;
-            onlineChecked = 0;
-            onlineTotal = unchecked.size();
-            onlinePending = 0;
-            showsView.post(() -> {
-                for (int lane = 0; lane < Math.min(PROBE_LANES, unchecked.size()); lane++) scanOnline(unchecked, lane, generation);
-            });
+            filtered.add(channel);
         }
         visibleChannels.clear();
         visibleChannels.addAll(filtered);
-        ((TextView) findViewById(R.id.onlineProgress)).setText(onlineScanRunning
-                ? getString(R.string.online_progress, Math.min(onlineChecked, onlineTotal), onlineTotal)
-                : offlineHidden > 0 ? getResources().getQuantityString(R.plurals.online_hidden, offlineHidden, offlineHidden)
-                : "");
         railAdapter.setSelected(selectedIptvCategory);
         keepGuideFocus(filtered);
         guideAdapter.setItems(filtered);
+        guideAdapter.tick();
+        guideStatus();
+        filterHandler.removeCallbacks(nearby);
+        filterHandler.postDelayed(nearby, 350L);
         if (filtered.isEmpty()) {
             int message = countryChannels.isEmpty() ? R.string.iptv_no_channels
                     : favorites && !anyFavorite ? R.string.iptv_no_favorites
                     : ADULTS.equals(selectedIptvCategory) && !anyAdult ? R.string.iptv_no_adults
-                    : offlineHidden > 0 ? R.string.iptv_none_online
                     : R.string.iptv_no_results;
             setShowsStatus(onlineScanRunning ? R.string.iptv_online_checking : message);
         } else {

@@ -17,6 +17,13 @@ public class LumoraApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        com.firestick.aura.launcher.manager.AutoTraffic.init(this);
+        androidx.core.content.ContextCompat.registerReceiver(this, new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+                com.firestick.aura.launcher.manager.AutoTraffic.cancel();
+            }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity activity) {
                 if (activity instanceof MainActivity) UpdateFlow.autoCheck(activity);

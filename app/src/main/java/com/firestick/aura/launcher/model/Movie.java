@@ -42,6 +42,9 @@ public final class Movie {
         return EPORNER.equals(source);
     }
 
+    /** Provider IDs are local to their catalogue. */
+    public String key() { return source + ":" + id; }
+
     public boolean isPluto() {
         return PLUTO.equals(source);
     }

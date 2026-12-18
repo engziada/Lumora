@@ -261,17 +261,6 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
                 });
             }
 
-            checked = false;
-            reachable = null;
-            if (!FastGuide.isFast(channel)) {
-                StreamAvailability.checkChannel(channel, result -> {
-                    if (this.channel != channel) return;
-                    checked = true;
-                    reachable = result;
-                    nowMeta.setText(availabilityMeta(itemView.getContext()));
-                    describe();
-                });
-            }
             bindProgram();
         }
 
@@ -279,6 +268,8 @@ public class GuideAdapter extends RecyclerView.Adapter<GuideAdapter.Holder> {
         void bindProgram() {
             Context context = itemView.getContext();
             if (!FastGuide.isFast(channel)) {
+                reachable = StreamAvailability.cached(channel);
+                checked = true;
                 nowTitle.setText(channel.name);
                 nowMeta.setText(availabilityMeta(context));
                 progress.setVisibility(View.GONE);

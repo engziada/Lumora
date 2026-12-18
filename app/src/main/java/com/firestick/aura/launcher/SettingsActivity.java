@@ -44,6 +44,7 @@ import com.firestick.aura.launcher.assistant.PhoneBridge;
 import com.firestick.aura.launcher.manager.AppLock;
 import com.firestick.aura.launcher.manager.DebloatManager;
 import com.firestick.aura.launcher.manager.DeviceMonitor;
+import com.firestick.aura.launcher.manager.AppUsage;
 import com.firestick.aura.launcher.manager.DeviceStats;
 import com.firestick.aura.launcher.manager.MaintenanceTools;
 import com.firestick.aura.launcher.manager.PreferenceManager;
@@ -85,13 +86,13 @@ public class SettingsActivity extends AppCompatActivity {
 
     private static final int[] SECTIONS = {R.id.secAppearance, R.id.secWallpaper, R.id.secAudio, R.id.secShows,
             R.id.secLock, R.id.secAssistant, R.id.secSetup, R.id.secSystem, R.id.secTools, R.id.secDevice,
-            R.id.secAdb, R.id.secAbout};
+            R.id.secAdb, R.id.secAbout, R.id.secUsage};
     private static final int[] PANELS = {R.id.panelAppearance, R.id.panelWallpaper, R.id.panelAudio, R.id.panelShows,
             R.id.panelLock, R.id.panelAssistant, R.id.panelSetup, R.id.panelSystem, R.id.panelTools, R.id.panelDevice,
-            R.id.scrollAdb, R.id.panelAbout};
+            R.id.scrollAdb, R.id.panelAbout, R.id.panelUsage};
     private static final int[] FIRST_FOCUS = {R.id.toggleIconStyle, R.id.btnWallpaperSource, R.id.toggleSound,
             R.id.toggleShows, R.id.btnLockCode, R.id.btnAiKey, R.id.setupRows, R.id.btnQuickPermission, R.id.toolsRows,
-            R.id.panelDevice, R.id.scrollAdb, R.id.btnAboutEmail};
+            R.id.panelDevice, R.id.scrollAdb, R.id.btnAboutEmail, R.id.usageControls};
 
     private static final int[] WALL_BUTTONS = {R.id.btnWall30s, R.id.btnWall1m, R.id.btnWall5m, R.id.btnWallOff};
     private static final int[] WALL_SECONDS = {30, 60, 300, 0};
@@ -185,6 +186,7 @@ public class SettingsActivity extends AppCompatActivity {
         lockSettings = findViewById(R.id.toggleLockSettings);
         quickPermission = findViewById(R.id.btnQuickPermission);
         homeRedirect = findViewById(R.id.toggleHomeRedirect);
+        buildUsage();
         bindSections();
         bindAppearance();
         bindWallpaper();
@@ -211,6 +213,7 @@ public class SettingsActivity extends AppCompatActivity {
         for (int i = 0; i < SECTIONS.length; i++) findViewById(SECTIONS[i]).setSelected(i == currentSection);
         wallpapers.start();
         if (currentSection == SECTION_DEVICE) startDeviceUpdates();
+        if (currentSection == SECTION_USAGE) refreshUsage();
     }
 
     @Override protected void onPause() {
@@ -282,7 +285,8 @@ public class SettingsActivity extends AppCompatActivity {
             // Deterministic rail paths: DOWN walks the rail, RIGHT lands on the section's first
             // control regardless of geometry.
             view.setNextFocusRightId(FIRST_FOCUS[section]);
-            if (section < SECTIONS.length - 1) view.setNextFocusDownId(SECTIONS[section + 1]);
+            view.setNextFocusDownId(SECTIONS[railNeighbor(section, 1)]);
+            view.setNextFocusUpId(SECTIONS[railNeighbor(section, -1)]);
             // Clear the old cross-pane Up shortcut; dispatchKeyEvent keeps vertical focus in the panel.
             View first = findViewById(FIRST_FOCUS[section]);
             if (first != null) first.setNextFocusUpId(View.NO_ID);
@@ -324,6 +328,7 @@ public class SettingsActivity extends AppCompatActivity {
         // Setup rows rebuild cheaply; the Tools cache scan is disk I/O, run only when opened.
         if (section == SECTION_HOME) refreshSetup();
         if (section == SECTION_TOOLS) scanCaches();
+        if (section == SECTION_USAGE) refreshUsage();
     }
 
     private int color(int res) {
@@ -874,7 +879,7 @@ public class SettingsActivity extends AppCompatActivity {
             if (railIndex >= 0) {
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT) enterSection();
                 else if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    int next = Math.max(0, Math.min(SECTIONS.length - 1, railIndex + (code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1)));
+                    int next = railNeighbor(railIndex, code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
                     findViewById(SECTIONS[next]).requestFocus();
                 }
             } else if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -1518,7 +1523,6 @@ public class SettingsActivity extends AppCompatActivity {
         toolUpdates = new UpdateManager(this);
         LinearLayout list = findViewById(R.id.toolsRows);
         list.removeAllViews();
-        firstTools = null;
 
         addEyebrow(list, R.string.tools_storage_label);
         txtCacheBreakdown = new TextView(this);
@@ -1530,11 +1534,12 @@ public class SettingsActivity extends AppCompatActivity {
         txtCacheBreakdown.setPadding(0, dp(4), 0, dp(2));
         list.addView(txtCacheBreakdown);
         toolClean = toolButton(list, R.string.tools_clean);
+        firstTools = toolClean;
         toolClean.setOnClickListener(v -> {
             SoundManager.playClick(v, preferences);
             cleanCaches();
         });
-        firstTools = toolClean;
+
 
         addEyebrow(list, R.string.tools_network_label);
         toolDoctor = toolButton(list, R.string.tools_doctor);
@@ -1584,6 +1589,101 @@ public class SettingsActivity extends AppCompatActivity {
         hint.setLineSpacing(0f, 1.25f);
         hint.setPadding(0, dp(2), 0, 0);
         list.addView(hint);
+    }
+
+    private static final int SECTION_USAGE = 12;
+    // Keep existing search/deep link numbers stable while grouping related controls together.
+    private static final int[] RAIL = {0, 1, 2, 3, SECTION_USAGE, 4, 5, 6, 7, 8, 9, 10, 11};
+    private Button usageAccess;
+    private TextView usageSummary;
+    private LinearLayout usageRanks;
+    private int usageRequest;
+
+    private static int railNeighbor(int section, int step) {
+        for (int i = 0; i < RAIL.length; i++) if (RAIL[i] == section)
+            return RAIL[Math.max(0, Math.min(RAIL.length - 1, i + step))];
+        return section;
+    }
+
+    private void buildUsage() {
+        LinearLayout list = findViewById(R.id.usageRows);
+        Button previews = toolButton(list, R.string.data_usage);
+        previews.setId(R.id.usageControls);
+        previews.setOnClickListener(v -> com.firestick.aura.launcher.ui.DataSettings.show(this, preferences, worker));
+        toolButton(list, R.string.bg_apps).setOnClickListener(v ->
+                com.firestick.aura.launcher.ui.BackgroundApps.show(this, preferences, worker));
+        addEyebrow(list, R.string.report_title);
+        usageSummary = new TextView(this);
+        usageSummary.setTextSize(11);
+        usageSummary.setTextColor(color(R.color.nova_text_dim));
+        usageSummary.setPadding(0, dp(6), 0, dp(4));
+        list.addView(usageSummary);
+        usageAccess = toolButton(list, R.string.report_refresh);
+        usageAccess.setOnClickListener(v -> {
+            if (AppUsage.allowed(this)) refreshUsage();
+            else {
+                try {
+                    startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                } catch (RuntimeException unsupported) {
+                    toast(getString(R.string.settings_open_failed));
+                }
+            }
+        });
+        usageRanks = new LinearLayout(this);
+        usageRanks.setOrientation(LinearLayout.VERTICAL);
+        list.addView(usageRanks);
+    }
+
+    private void refreshUsage() {
+        int ticket = ++usageRequest;
+        if (usageRanks.hasFocus()) usageAccess.requestFocus();
+        lastSectionFocus[SECTION_USAGE] = null;
+        usageRanks.removeAllViews();
+        if (!AppUsage.allowed(this)) {
+            usageAccess.setText(R.string.report_request);
+            usageSummary.setText(getString(R.string.report_access) + "\n\nadb shell cmd appops set "
+                    + getPackageName() + " GET_USAGE_STATS allow");
+            return;
+        }
+        usageAccess.setText(R.string.report_refresh);
+        usageSummary.setText(R.string.report_reading);
+        worker.execute(() -> {
+            AppUsage.Report report = AppUsage.usage(getApplicationContext());
+            runOnUiThread(() -> {
+                if (ticket != usageRequest || isFinishing() || isDestroyed()) return;
+                if (!report.wifi && !report.ethernet) {
+                    usageSummary.setText(R.string.report_unavailable);
+                    return;
+                }
+                if (report.rows.isEmpty()) {
+                    usageSummary.setText(R.string.report_empty);
+                    return;
+                }
+                String scope = getString(report.wifi && report.ethernet ? R.string.report_networks
+                        : report.wifi ? R.string.report_wifi : R.string.report_lan);
+                usageSummary.setText(getString(R.string.report_total, bytes(report.total), scope));
+                int rank = 0;
+                for (AppUsage.Entry row : report.rows) {
+                    Button button = toolButton(usageRanks, R.string.report_title);
+                    button.setText(getString(R.string.report_rank, ++rank, row.name, bytes(row.total())));
+                    button.setTextSize(11);
+                    button.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                    button.setPadding(dp(12), 0, dp(10), 0);
+                    button.setSingleLine();
+                    button.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                    button.getLayoutParams().height = dp(36);
+                    button.setOnClickListener(v -> com.firestick.aura.launcher.ui.Glass.info(this, row.name,
+                            getString(R.string.report_detail, bytes(row.rx), bytes(row.tx)),
+                            row.pkg == null ? getString(R.string.report_shared) : row.pkg,
+                            row.pkg == null ? null : getString(R.string.report_manage),
+                            () -> com.firestick.aura.launcher.ui.BackgroundApps.details(this, row.pkg)));
+                }
+            });
+        });
+    }
+
+    private String bytes(long value) {
+        return android.text.format.Formatter.formatFileSize(this, value);
     }
 
     private Button toolButton(LinearLayout list, int label) {

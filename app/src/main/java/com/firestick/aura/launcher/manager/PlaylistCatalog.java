@@ -41,9 +41,9 @@ public final class PlaylistCatalog {
             this.adult = adult;
         }
 
-        /** What the row shows: the adult count for an 18+ list, the whole list otherwise. */
+        /** All rows of a restricted source stay behind the lock, even when group metadata is missing. */
         public int count() {
-            return adult ? adultChannels : channels;
+            return channels;
         }
 
         /** Cuts the provider's prefix from group names ("XUMO🇺🇸: News" becomes "News"). */

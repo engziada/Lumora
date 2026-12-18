@@ -37,7 +37,7 @@ public final class UpdateFlow {
         UpdateManager manager = new UpdateManager(activity);
         if (!manager.isAutoCheckDue() || BUSY.get()) return;
         MAIN.postDelayed(() -> {
-            if (!alive(activity) || !activity.hasWindowFocus() || !manager.isAutoCheckDue()) return;
+            if (!com.firestick.aura.launcher.manager.AutoTraffic.awake() || !alive(activity) || !activity.hasWindowFocus() || !manager.isAutoCheckDue()) return;
             if (!BUSY.compareAndSet(false, true)) return;
             WORKER.execute(() -> {
                 UpdateManager.Check check = manager.check();

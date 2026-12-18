@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.9.9 — Data usage, IPTV previews and Movies navigation
+
+- Settings now groups personalization, TV and data, controls, and device support. Data usage shows up to 30 days of available network history with optional Usage Access.
+- Quick menu lists visible background apps and recent apps. Select an app to open its system controls.
+- IPTV guide previews stop after two minutes. The restricted group defaults to Pluto TV only. Other sources remain selectable.
+- Movies restores focus more reliably and separates partially watched films into Continue watching.
+- Data Saver limits automatic downloads. Particles and online wallpapers remain available.
+
 ## 5.9.3 — Known playlists in IPTV sources
 
 - Settings, Tools, IPTV sources, Known playlists: ready-made channel lists added with one press instead of pasting a URL. Each row shows how many channels it carries, and a list is downloaded and counted before it is switched on, so a dead entry is refused rather than saved. Unchecking a row removes it again.

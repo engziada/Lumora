@@ -53,7 +53,76 @@ public final class IptvRepository {
     private java.util.Map<String, List<ApiFeed>> apiFeeds;
     /** Channel IDs iptv-org blocks as NSFW. Its own playlists leave them out; other playlists may not. */
     private java.util.Set<String> nsfwIds;
-    private final java.util.Map<String, List<IptvChannel>> customChannels = new java.util.HashMap<>();
+    private long metadataLoaded;
+    private final java.util.concurrent.atomic.AtomicInteger revision = new java.util.concurrent.atomic.AtomicInteger();
+    private static final long LIST_MS = 12L * 60L * 60L * 1000L;
+    private static final int LIST_BYTES = 16 * 1024 * 1024;
+
+    /** Share a successfully validated playlist between Settings and the guide. */
+    public static void cacheList(Context context, String name, byte[] bytes) {
+        if (bytes == null || bytes.length > LIST_BYTES) return;
+        Http.writeFile(new File(new File(context.getCacheDir(), "iptv"), name), bytes);
+    }
+
+    /** Explicit global selections remain available even when the base guide is regional. */
+    static List<IptvChannel> selectedRows(List<IptvChannel> rows, String country, boolean restricted) {
+        List<IptvChannel> result = new ArrayList<>();
+        if (rows == null) return result;
+        for (IptvChannel row : rows) {
+            if (restricted || row.isAdult()) result.add(row.asAdult());
+            else if ("ALL".equalsIgnoreCase(country) || "ALL".equalsIgnoreCase(row.country)
+                    || country.equalsIgnoreCase(row.country)) result.add(row);
+        }
+        return result;
+    }
+
+    private static final class ListSource {
+        final String url, file;
+        final PlaylistCatalog.Entry entry;
+        ListSource(String url, PlaylistCatalog.Entry entry) {
+            this.url = url;
+            this.entry = entry;
+            file = entry == null ? "custom-" + Http.sha1(url) + ".m3u" : "catalog-" + entry.id + ".m3u";
+        }
+    }
+
+    // Only public catalog IDs and counts. No private URLs, titles or credentials.
+    private static volatile String report = "IPTV not loaded";
+    public static String sourceReport() { return report; }
+
+    public static final String PLUTO_ONLY = "adult_pluto_only";
+
+    static List<IptvChannel> restrictedPolicy(List<IptvChannel> rows, boolean fromPluto, boolean plutoOnly) {
+        if (!plutoOnly || fromPluto) return rows;
+        List<IptvChannel> kept = new ArrayList<>(rows.size());
+        for (IptvChannel row : rows) if (!row.isAdult()) kept.add(row);
+        return kept;
+    }
+
+    public int missingRestricted() {
+        if (sources.getBoolean(PLUTO_ONLY, true)) return 0;
+        Set<String> ids = PlaylistCatalog.picks(sources);
+        int missing = 0;
+        for (PlaylistCatalog.Entry entry : catalog) if (entry.adult && !ids.contains(entry.id)) missing++;
+        return missing;
+    }
+
+    /** Called only by the explicit action in the unlocked guide. */
+    public void addRestricted() {
+        Set<String> ids = PlaylistCatalog.picks(sources);
+        for (PlaylistCatalog.Entry entry : catalog) if (entry.adult) ids.add(entry.id);
+        sources.edit().putString(PlaylistCatalog.PICKS, String.join(",", ids)).apply();
+    }
+
+    private static void record(StringBuilder log, String id, List<IptvChannel> rows) {
+        int restricted = 0;
+        if (rows != null) for (IptvChannel row : rows) if (row.genres.contains("18+")) restricted++;
+        log.append("\nIPTV ").append(id).append(" rows=").append(rows == null ? "failed" : rows.size())
+                .append(" restricted=").append(restricted);
+    }
+
+    public void cancelLoads() { revision.incrementAndGet(); }
+
 
     private static final class ApiFeed {
         final String url;
@@ -90,7 +159,16 @@ public final class IptvRepository {
             main.post(() -> callback.onLoaded(Collections.emptyList(), true));
             return;
         }
+        int ticket = revision.incrementAndGet();
         io.execute(() -> {
+            if (revision.get() != ticket) return;
+            long now = System.currentTimeMillis();
+            if (now - metadataLoaded >= CACHE_MAX_AGE_MS) {
+                curatedChannels = null;
+                apiFeeds = null;
+                nsfwIds = null;
+                metadataLoaded = now;
+            }
             // Saved feed checks must be in memory before the guide filters this list.
             StreamAvailability.restore(cacheDir);
             java.util.concurrent.Future<String> primary = download(worldwide ? "https://iptv-org.github.io/iptv/index.m3u"
@@ -105,39 +183,51 @@ public final class IptvRepository {
                     "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", "free-tv.m3u") : null;
             java.util.concurrent.Future<String> api = apiFeeds == null ? download(API + "/streams.json", "streams.json") : null;
             java.util.concurrent.Future<String> blocklist = nsfwIds == null ? download(API + "/blocklist.json", "blocklist.json") : null;
-            List<IptvSources.Source> configuredSources = IptvSources.read(sources);
-            List<java.util.concurrent.Future<String>> custom = new ArrayList<>();
-            for (IptvSources.Source source : configuredSources)
-                custom.add(download(source.url, "custom-" + Http.sha1(source.url) + ".m3u"));
-            List<PlaylistCatalog.Entry> picked = PlaylistCatalog.picked(catalog, sources);
-            List<java.util.concurrent.Future<String>> lists = new ArrayList<>();
-            for (PlaylistCatalog.Entry entry : picked) lists.add(download(entry.url, "catalog-" + entry.id + ".m3u"));
+            java.util.Map<String, ListSource> selected = new java.util.LinkedHashMap<>();
+            for (IptvSources.Source source : IptvSources.read(sources))
+                selected.put(source.url, new ListSource(source.url, null));
+            boolean plutoOnly = sources.getBoolean(PLUTO_ONLY, true);
+            for (PlaylistCatalog.Entry entry : PlaylistCatalog.picked(catalog, sources)) {
+                if (plutoOnly && entry.adult) selected.remove(entry.url);
+                else selected.put(entry.url, new ListSource(entry.url, entry));
+            }
+            StringBuilder log = new StringBuilder("IPTV selected=" + selected.size()
+                    + " missingRestricted=" + missingRestricted());
             String playlist = downloaded(primary);
             List<IptvChannel> channels = parsePlaylist(playlist, code.toUpperCase(Locale.ROOT));
+            record(log, "country", channels);
             if (channels == null) channels = new ArrayList<>();
             if (useCurated && curatedChannels == null && curated != null) {
                 curatedChannels = parseCurated(downloaded(curated));
             }
+            if (useCurated) record(log, "free_tv", curatedChannels);
             if (useCurated && curatedChannels != null)
                 channels = merge(channels, filterCountry(curatedChannels, countryCode));
-            for (int i = 0; i < custom.size(); i++) {
-                IptvSources.Source source = configuredSources.get(i);
-                List<IptvChannel> additions = customChannels.get(source.url);
-                if (additions == null) {
-                    additions = parsePlaylist(downloaded(custom.get(i)), "ALL");
-                    if (additions != null) customChannels.put(source.url, additions);
+            // Consume in bounded batches. Never hold every raw playlist or sort after each source.
+            List<ListSource> plan = new ArrayList<>(selected.values());
+            List<IptvChannel> additions = new ArrayList<>();
+            for (int i = 0; i < plan.size(); i += 3) {
+                if (revision.get() != ticket || Thread.currentThread().isInterrupted()) return;
+                List<java.util.concurrent.Future<String>> batch = new ArrayList<>();
+                for (int j = i; j < Math.min(plan.size(), i + 3); j++) {
+                    ListSource list = plan.get(j);
+                    batch.add(download(list.url, list.file));
                 }
-                if (additions != null) channels = merge(channels, filterCountry(additions, countryCode));
-            }
-            for (int i = 0; i < lists.size(); i++) {
-                PlaylistCatalog.Entry entry = picked.get(i);
-                List<IptvChannel> additions = customChannels.get("catalog:" + entry.id);
-                if (additions == null) {
-                    additions = parsePlaylist(entry.clean(downloaded(lists.get(i))), entry.region);
-                    if (additions != null) customChannels.put("catalog:" + entry.id, additions);
+                for (int j = 0; j < batch.size(); j++) {
+                    if (revision.get() != ticket) return;
+                    PlaylistCatalog.Entry entry = plan.get(i + j).entry;
+                    String raw = downloaded(batch.get(j));
+                    String label = entry == null ? "custom_" + (i + j) : entry.id;
+                    List<IptvChannel> rows = entry == null ? parsePlaylist(raw, "ALL")
+                            : parsePlaylist(entry.clean(raw), entry.region);
+                    List<IptvChannel> accepted = selectedRows(rows, countryCode, entry != null && entry.adult);
+                    record(log, label + " parsed=" + (rows == null ? "failed" : rows.size()), accepted);
+                    additions.addAll(accepted);
                 }
-                if (additions != null) channels = merge(channels, filterCountry(additions, countryCode));
             }
+            if (revision.get() != ticket) return;
+            if (!additions.isEmpty()) channels = merge(channels, additions);
+            record(log, "merged", channels);
             if (apiFeeds == null) {
                 String json = downloaded(api);
                 if (json != null) apiFeeds = parseApiFeeds(json);
@@ -147,13 +237,18 @@ public final class IptvRepository {
                 String json = downloaded(blocklist);
                 if (json != null) nsfwIds = parseNsfwIds(json);
             }
-            channels = markNsfw(channels, nsfwIds);
+            channels = restrictedPolicy(markNsfw(channels, nsfwIds), false, plutoOnly);
+            record(log, "classified", channels);
             List<IptvChannel> fastRows = new ArrayList<>();
             for (java.util.concurrent.Future<List<IptvChannel>> lineup : java.util.Arrays.asList(pluto, samsung)) {
                 List<IptvChannel> rows = lineup == null ? null : downloaded(lineup);
-                if (rows != null) fastRows.addAll(rows);
+                if (lineup != null) record(log, lineup == pluto ? "pluto" : "samsung", rows);
+                if (rows != null) fastRows.addAll(restrictedPolicy(rows, lineup == pluto, plutoOnly));
             }
             channels = FastGuide.attach(channels, fastRows, worldwide ? "ALL" : code.toUpperCase(Locale.ROOT));
+            if (revision.get() != ticket) return;
+            record(log, "final", channels);
+            report = log.toString();
             boolean failed = channels.isEmpty() && playlist == null;
             final List<IptvChannel> result = channels;
             main.post(() -> callback.onLoaded(failed ? Collections.emptyList() : result, failed));
@@ -176,11 +271,12 @@ public final class IptvRepository {
 
     private String fetch(String url, String cacheName) {
         File file = new File(cacheDir, cacheName);
-        if (file.isFile() && System.currentTimeMillis() - file.lastModified() < CACHE_MAX_AGE_MS) {
+        boolean selected = cacheName.startsWith("custom-") || cacheName.startsWith("catalog-");
+        if (file.isFile() && System.currentTimeMillis() - file.lastModified() < (selected ? LIST_MS : CACHE_MAX_AGE_MS)) {
             byte[] fresh = Http.readFile(file);
             if (fresh != null) return new String(fresh, StandardCharsets.UTF_8);
         }
-        byte[] response = Http.getBounded(url, 8000, 15000, 12 * 1024 * 1024);
+        byte[] response = Http.getBounded(url, 8000, 15000, selected ? LIST_BYTES : 12 * 1024 * 1024);
         if (response != null && response.length > 0 && validDocument(response, cacheName)) {
             Http.writeFile(file, response);
             return new String(response, StandardCharsets.UTF_8);
@@ -253,6 +349,12 @@ public final class IptvRepository {
             if (name.isEmpty()) name = playlistName;
             String originalId = attribute(metadata, "tvg-id");
             String id = originalId.split("@", 2)[0];
+            // Shared placeholders cannot identify a station or serve as a favourite alias.
+            switch (id.toLowerCase(Locale.ROOT)) {
+                case "0": case "-1": case "null": case "undefined": case "n/a": case "unknown":
+                    originalId = id = "";
+                    break;
+            }
             String country = attribute(metadata, "tvg-country").toUpperCase(Locale.ROOT);
             if (!country.matches("[A-Z]{2}")) country = id.matches(".*\\.[A-Za-z]{2}")
                     ? id.substring(id.length() - 2).toUpperCase(Locale.ROOT) : countryCode;
@@ -365,7 +467,7 @@ public final class IptvRepository {
         for (IptvChannel row : extra) {
             Integer at = row.channelId.isEmpty() ? null : ids.get(row.channelId.toLowerCase(Locale.ROOT));
             if (at == null) for (String url : row.streamUrls) { at = urls.get(url); if (at != null) break; }
-            if (at == null) at = names.get(nameKey(row));
+            if (at == null && !row.name.trim().isEmpty()) at = names.get(nameKey(row));
             if (at != null && at >= 0) {
                 IptvChannel old = result.get(at);
                 if (!old.channelId.isEmpty() && !row.channelId.isEmpty() && !old.channelId.equalsIgnoreCase(row.channelId)) at = null;
@@ -452,9 +554,16 @@ public final class IptvRepository {
         return result;
     }
 
+    private static final java.util.Map<String, Pattern> ATTRIBUTES = new java.util.HashMap<>();
+    static {
+        for (String key : new String[]{"tvg-name", "tvg-id", "tvg-country", "tvg-logo", "group-title"}) {
+            ATTRIBUTES.put(key, Pattern.compile(String.format(Locale.ROOT, ATTRIBUTE.pattern(), Pattern.quote(key)),
+                    Pattern.CASE_INSENSITIVE));
+        }
+    }
+
     private static String attribute(String line, String name) {
-        Matcher matcher = Pattern.compile(String.format(Locale.ROOT, ATTRIBUTE.pattern(), Pattern.quote(name)))
-                .matcher(line);
+        Matcher matcher = ATTRIBUTES.get(name).matcher(line);
         return matcher.find() ? matcher.group(1).trim() : "";
     }
 
@@ -465,13 +574,15 @@ public final class IptvRepository {
             curatedChannels = null;
             apiFeeds = null;
             nsfwIds = null;
-            customChannels.clear();
+            metadataLoaded = 0;
             FastChannels.clear();
-            loadChannels(countryCode, callback);
         });
+        // Reserve the revision immediately. The single IO queue runs invalidation first.
+        loadChannels(countryCode, callback);
     }
 
     public void shutdown() {
+        cancelLoads();
         io.shutdownNow();
         downloads.shutdownNow();
     }

@@ -100,6 +100,7 @@ public final class RemoteImageLoader {
             byte[] cached = Http.readFile(file);
             if (cached != null) return cached;
         }
+        if (!AutoTraffic.optional()) return null;
         byte[] data = Http.get(url, 5000, 10000);
         if (data != null) Http.writeFile(file, data);
         return data;

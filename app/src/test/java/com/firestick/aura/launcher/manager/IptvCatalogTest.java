@@ -7,6 +7,26 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class IptvCatalogTest {
+    @Test public void sharedPlaceholderDoesNotCollapseUnrelatedStations() {
+        List<IptvChannel> rows = IptvRepository.parsePlaylist(
+                "#EXTINF:-1 tvg-id=\"0\" GROUP-TITLE=\"18+\",One\nhttps://example.test/a\n"
+                + "#EXTINF:-1 tvg-id=\"0\",Two\nhttps://example.test/b", "ALL");
+        assertEquals(2, rows.size());
+        assertTrue(rows.get(0).isAdult());
+        assertFalse(rows.get(1).isAdult());
+    }
+    @Test public void regionalGuideKeepsExplicitGlobalListsAndLocksUnlabelledRows() {
+        List<IptvChannel> rows = IptvRepository.parsePlaylist(
+                "#EXTINF:-1 tvg-id=\"one.US\",One\nhttps://example.test/a\n"
+                + "#EXTINF:-1,Two\nhttps://example.test/b\n"
+                + "#EXTINF:-1 group-title=\"18+\" tvg-country=\"GB\",Three\nhttps://example.test/c", "ALL");
+        List<IptvChannel> restricted = IptvRepository.selectedRows(rows, "EG", true);
+        assertEquals(3, restricted.size());
+        for (IptvChannel row : restricted) assertTrue(row.isAdult());
+        assertEquals(2, IptvRepository.selectedRows(rows, "EG", false).size());
+        assertEquals(3, IptvRepository.merge(restricted, restricted).size());
+    }
+
     private List<IptvChannel> playlist(String id, String name, String country, String url) {
         return IptvRepository.parsePlaylist("#EXTINF:-1 tvg-id=\"" + id + "\" tvg-country=\"" + country
                 + "\" group-title=\"Music\"," + name + "\n" + url, "ALL");
@@ -103,7 +123,7 @@ public class IptvCatalogTest {
         assertFalse(entries.get(0).adult);
         assertEquals(389, entries.get(0).count());
         assertTrue(entries.get(1).adult);
-        assertEquals(1367, entries.get(1).count());
+        assertEquals(1478, entries.get(1).count());
         List<IptvChannel> rows = IptvRepository.parsePlaylist(entries.get(0).clean(
                 "#EXTINF:-1 group-title=\"XUMO: News\",Daily\nhttps://a.test/daily"), entries.get(0).region);
         assertEquals("US", rows.get(0).country);

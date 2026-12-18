@@ -395,6 +395,19 @@ public class PreferenceManager {
 
     public String tileSize() { return prefs.getString("pref_tile_size", "compact"); }
     public void setTileSize(String size) { applyHomeChange(prefs.edit().putString("pref_tile_size", size)); }
+    public boolean dataSaver() { return prefs.getBoolean("pref_data_saver", false); }
+    public void setDataSaver(boolean enabled) {
+        applyHomeChange(prefs.edit().putBoolean("pref_data_saver", enabled));
+    }
+    public boolean guideAutoplay() { return prefs.getBoolean("pref_guide_autoplay", true); }
+    public void setGuideAutoplay(boolean enabled) {
+        applyHomeChange(prefs.edit().putBoolean("pref_guide_autoplay", enabled));
+    }
+    public int previewKbps() { return prefs.getInt("pref_preview_kbps", 750); }
+    public void setPreviewKbps(int kbps) {
+        applyHomeChange(prefs.edit().putInt("pref_preview_kbps", kbps));
+    }
+
     public boolean reducedMotion() { return prefs.getBoolean("pref_reduced_motion", false); }
     public void setReducedMotion(boolean reduced) {
         applyHomeChange(prefs.edit().putBoolean("pref_reduced_motion", reduced));

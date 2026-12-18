@@ -76,7 +76,7 @@ public class MovieLibraryTest {
 
     @Test public void historyKeepsUnfinishedFilmsNewestFirst() {
         String json = MovieLibrary.remember("[]", film("a"), 30_000L, 5_400_000L);
-        assertTrue("Under a minute is not worth resuming", MovieLibrary.parseHistory(json).isEmpty());
+        assertEquals(30_000L, MovieLibrary.parseHistory(json).get(0).position);
         json = MovieLibrary.remember(json, film("a"), 600_000L, 5_400_000L);
         json = MovieLibrary.remember(json, film("b"), 120_000L, 0L);
         json = MovieLibrary.remember(json, film("a"), 900_000L, 5_400_000L);
@@ -90,7 +90,7 @@ public class MovieLibraryTest {
         assertEquals("The closing credits count as finished", 1, MovieLibrary.parseHistory(json).size());
         for (int i = 0; i < 20; i++) json = MovieLibrary.remember(json, film("f" + i), 120_000L, 5_400_000L);
         rows = MovieLibrary.parseHistory(json);
-        assertEquals(12, rows.size());
+        assertEquals(21, rows.size());
         assertEquals("f19", rows.get(0).movie.id);
         assertEquals(1, MovieLibrary.parseHistory(MovieLibrary.remember("{broken", film("a"), 120_000L, 0L)).size());
 
@@ -159,25 +159,43 @@ public class MovieLibraryTest {
                 MovieLibrary.Shelf.pluto("x", 0, "c", 1, false, false)).isEmpty());
     }
 
-    @Test public void everyShelfKeepsItsNewestFilmsAndMovesTheRestFromDayToDay() {
-        List<Movie> all = new java.util.ArrayList<>();
-        for (int i = 0; i < 100; i++) all.add(film("film" + i));
+    @Test public void shuffledRowsRefillWithoutReshufflingOnRemoval() {
+        List<Movie> pool = new java.util.ArrayList<>();
+        for (int i = 0; i < 120; i++) pool.add(film("film" + i));
+        Set<String> skip = new HashSet<>();
+        List<Movie> first = MovieLibrary.page(pool, skip, 41, false);
+        assertEquals(40, first.size());
+        assertNotEquals(first, MovieLibrary.page(pool, skip, 42, false));
+        skip.add(first.get(2).key());
+        skip.add(first.get(3).id);
+        List<Movie> next = MovieLibrary.page(pool, skip, 41, false);
+        assertEquals(40, next.size());
+        assertEquals(first.get(4), next.get(2));
+        assertFalse(next.contains(first.get(2)));
+        assertFalse(next.contains(first.get(3)));
+        assertFalse(first.contains(next.get(39)));
+        assertEquals(118, MovieLibrary.page(pool, skip, 41, true).size());
+    }
 
-        List<Movie> today = MovieLibrary.daily(all, 20_000);
-        assertEquals("A shelf is one page", 40, today.size());
-        assertEquals("The newest films stay at the front", "film0", today.get(0).id);
-        assertEquals("film19", today.get(19).id);
+    @Test public void monochromeUsesMetadataNotTheYear() {
+        assertTrue(MovieLibrary.monochrome("Shot in black-and-white"));
+        assertTrue(MovieLibrary.monochrome("B&W"));
+        assertTrue(MovieLibrary.monochrome("B/W"));
+        assertFalse(MovieLibrary.monochrome("White House"));
+        String json = "{\"response\":{\"docs\":[{\"identifier\":\"a\",\"title\":\"Film\",\"color\":\"b&w\"},"
+                + "{\"identifier\":\"b\",\"title\":\"Other\",\"year\":1942,\"color\":\"color\"}]}}";
+        assertEquals("b", MovieLibrary.parseSearch(json, false).get(0).id);
+        assertEquals(1, MovieLibrary.parseSearch(json, false).size());
+    }
 
-        List<Movie> tomorrow = MovieLibrary.daily(all, 20_001);
-        assertEquals(40, tomorrow.size());
-        for (int i = 0; i < 20; i++) assertEquals("The head does not move", today.get(i).id, tomorrow.get(i).id);
-        assertNotEquals("The rest of the shelf moves", today.get(20).id, tomorrow.get(20).id);
-
-        assertEquals("The same day gives the same shelf", today.get(20).id, MovieLibrary.daily(all, 20_000).get(20).id);
-        assertEquals("A short shelf is shown whole", 12, MovieLibrary.daily(all.subList(0, 12), 20_000).size());
-        Set<String> seen = new HashSet<>();
-        for (long day = 20_000; day < 20_010; day++) seen.add(MovieLibrary.daily(all, day).get(20).id);
-        assertTrue("Ten days are not one page", seen.size() > 3);
+    @Test public void partialShortMovieAndProviderIdsRemainDistinct() {
+        assertFalse(MovieLibrary.finished(1_000, 90_000));
+        assertTrue(MovieLibrary.finished(85_500, 90_000));
+        Movie other = new Movie(Movie.PLUTO, "a", "Other", "", 1, "", false, "", "", "");
+        String json = MovieLibrary.remember("[]", film("a"), 2_000, 90_000);
+        json = MovieLibrary.remember(json, other, 1_000, 90_000);
+        assertEquals(2, MovieLibrary.parseHistory(json).size());
+        assertFalse(MovieLibrary.excluded(other, Collections.singleton(film("a").key())));
     }
 
     @Test public void plutoFilmsSurviveTheResumeList() {

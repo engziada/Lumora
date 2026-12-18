@@ -64,9 +64,10 @@ public final class MoviePlayerActivity extends AppCompatActivity {
         Glass.applyTheme(this);
         movie = MovieLibrary.fromJson(getIntent().getStringExtra(EXTRA_MOVIE));
         url = getIntent().getStringExtra(EXTRA_URL);
-        // Only archive.org files and Pluto TV streams: the intent is not exported, but the URL is still checked.
-        if (movie == null || url == null || !(url.startsWith("https://archive.org/")
-                || (movie.isPluto() && PlutoSession.isPluto(url)))) {
+        // The activity is private. Validate the source and exact configured personal stream anyway.
+        if (movie == null || url == null || !((Movie.ARCHIVE.equals(movie.source) && url.startsWith("https://archive.org/"))
+                || (movie.isPluto() && PlutoSession.isPluto(url))
+                || url.equals(new com.firestick.aura.launcher.manager.MovieSources(this).personalStream(movie)))) {
             finish();
             return;
         }
@@ -135,7 +136,7 @@ public final class MoviePlayerActivity extends AppCompatActivity {
                 findViewById(R.id.moviePlayerRetry).requestFocus();
             }
         });
-        long start = position != C.TIME_UNSET ? position : MovieLibrary.resumeAt(store, movie.id);
+        long start = position != C.TIME_UNSET ? position : MovieLibrary.resumeAt(store, movie.key());
         player.setMediaItem(MediaItem.fromUri(Uri.parse(url)), Math.max(0L, start));
         player.prepare();
         player.play();

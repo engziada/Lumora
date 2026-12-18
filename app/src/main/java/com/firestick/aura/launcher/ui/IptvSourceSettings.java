@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 
 public final class IptvSourceSettings {
-    private static final int PLUTO = 0, SAMSUNG = 1, REGION = 2, FREE_TV = 3, ADD = 4, CATALOG = 5, FIRST_PLAYLIST = 6;
+    private static final int PLUTO = 0, SAMSUNG = 1, REGION = 2, FREE_TV = 3, ADD = 4, CATALOG = 5, PLUTO_ONLY = 6, FIRST_PLAYLIST = 7;
     private IptvSourceSettings() { }
     public static void show(AppCompatActivity activity, ExecutorService io) {
         adultListsOpen = false;
@@ -28,6 +28,8 @@ public final class IptvSourceSettings {
                 .checked(prefs.getBoolean("free_tv", true)));
         items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.iptv_source_add)));
         items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.iptv_catalog)));
+        items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.pluto_only))
+                .checked(prefs.getBoolean(IptvRepository.PLUTO_ONLY, true)));
         for (IptvSources.Source source : sources)
             items.add(new GlassMenu.Item(R.drawable.ic_tv, activity.getString(R.string.iptv_source_remove, source.name)));
         // Toggles keep the menu open; the other rows close it and reopen it when its labels change.
@@ -37,6 +39,7 @@ public final class IptvSourceSettings {
             else if (index == SAMSUNG) prefs.edit().putBoolean(FastGuide.SAMSUNG, item.isChecked()).apply();
             else if (index == FREE_TV) prefs.edit().putBoolean("free_tv", item.isChecked()).apply();
             else if (index == REGION) pickRegion(activity, prefs, () -> { menu[0].dismiss(); show(activity, io); });
+            else if (index == PLUTO_ONLY) prefs.edit().putBoolean(IptvRepository.PLUTO_ONLY, item.isChecked()).apply();
             else if (index == CATALOG) pickLists(activity, prefs, io);
             else if (index >= FIRST_PLAYLIST) {
                 sources.remove(index - FIRST_PLAYLIST);
@@ -97,7 +100,7 @@ public final class IptvSourceSettings {
         String label = "ALL".equals(entry.region) ? entry.name : activity.getString(R.string.iptv_catalog_entry,
                 entry.name, new Locale("", entry.region).getDisplayCountry());
         int[] measured = PlaylistCatalog.counts(prefs, entry.id);
-        int count = measured == null ? entry.count() : entry.adult ? measured[1] : measured[0];
+        int count = measured == null ? entry.count() : measured[0];
         if (count > 0) label = activity.getString(R.string.iptv_catalog_count, label, count);
         items.add(new GlassMenu.Item(R.drawable.ic_tv, label).checked(picks.contains(entry.id)));
         rows.add(entry);
@@ -113,9 +116,10 @@ public final class IptvSourceSettings {
             List<com.firestick.aura.launcher.model.IptvChannel> channels = bytes == null ? null
                     : IptvRepository.parsePlaylist(entry.clean(new String(bytes, StandardCharsets.UTF_8)), entry.region);
             int total = channels == null ? 0 : channels.size();
+            if (total > 0) IptvRepository.cacheList(activity, "catalog-" + entry.id + ".m3u", bytes);
             int adultRows = 0;
             if (channels != null) for (com.firestick.aura.launcher.model.IptvChannel channel : channels)
-                if (channel.genres.contains("18+")) adultRows++;
+                if (entry.adult || channel.isAdult()) adultRows++;
             final int measured = total, measuredAdult = adultRows;
             activity.runOnUiThread(() -> {
                 if (activity.isDestroyed()) return;
@@ -161,6 +165,8 @@ public final class IptvSourceSettings {
                     byte[] bytes = Http.getBounded(url, 8000, 15000, 8 * 1024 * 1024);
                     List<com.firestick.aura.launcher.model.IptvChannel> rows = bytes == null ? null
                             : IptvRepository.parsePlaylist(new String(bytes, StandardCharsets.UTF_8), "ALL");
+                    if (rows != null && !rows.isEmpty())
+                        IptvRepository.cacheList(activity, "custom-" + Http.sha1(url) + ".m3u", bytes);
                     activity.runOnUiThread(() -> {
                         if (activity.isDestroyed()) return;
                         loading.dismiss();

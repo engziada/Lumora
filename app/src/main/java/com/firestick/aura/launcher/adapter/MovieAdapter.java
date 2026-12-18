@@ -62,7 +62,7 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
     @Override
     public long getItemId(int position) {
         long hash = 0xcbf29ce484222325L;
-        for (char c : items.get(position).id.toCharArray()) {
+        for (char c : items.get(position).key().toCharArray()) {
             hash ^= c;
             hash *= 0x100000001b3L;
         }
@@ -93,13 +93,13 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
 
             @Override
             public boolean areItemsTheSame(int oldPosition, int newPosition) {
-                return previous.get(oldPosition).id.equals(fresh.get(newPosition).id);
+                return previous.get(oldPosition).key().equals(fresh.get(newPosition).key());
             }
 
             @Override
             public boolean areContentsTheSame(int oldPosition, int newPosition) {
                 Movie a = previous.get(oldPosition), b = fresh.get(newPosition);
-                return same(a, b) && java.util.Arrays.equals(was.get(a.id), next.get(b.id));
+                return same(a, b) && java.util.Arrays.equals(was.get(a.key()), next.get(b.key()));
             }
         }, true);
         items.clear();
@@ -113,8 +113,8 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
         if (fresh.size() != items.size()) return false;
         for (int i = 0; i < fresh.size(); i++) {
             Movie a = items.get(i), b = fresh.get(i);
-            if (!a.id.equals(b.id) || !same(a, b)) return false;
-            if (!java.util.Arrays.equals(progress.get(a.id), next.get(b.id))) return false;
+            if (!a.key().equals(b.key()) || !same(a, b)) return false;
+            if (!java.util.Arrays.equals(progress.get(a.key()), next.get(b.key()))) return false;
         }
         return true;
     }
@@ -132,7 +132,7 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
     }
 
     public int positionOf(String id) {
-        for (int i = 0; i < items.size(); i++) if (items.get(i).id.equals(id)) return i;
+        for (int i = 0; i < items.size(); i++) if (items.get(i).key().equals(id)) return i;
         return -1;
     }
 
@@ -174,7 +174,7 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
         void bind(Movie movie) {
             android.content.Context context = itemView.getContext();
             title.setText(movie.title);
-            long[] resume = progress.get(movie.id);
+            long[] resume = progress.get(movie.key());
             String details;
             if (resume != null && resume[1] > 0) {
                 int left = (int) Math.max(1, (resume[1] - resume[0]) / 60_000L);
@@ -216,7 +216,7 @@ public final class MovieAdapter extends RecyclerView.Adapter<MovieAdapter.Holder
                 frame.animate().scaleX(scale).scaleY(scale).setDuration(preferences.reducedMotion() ? 0 : 140).start();
                 title.setSelected(focused);
                 if (!focused) return;
-                focusedId = movie.id;
+                focusedId = movie.key();
                 SoundManager.playFocus(v, preferences);
                 listener.onFocus(movie);
             });

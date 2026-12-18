@@ -1,0 +1,18 @@
+<resources>
+    <string name="data_usage">Data usage and previews</string>
+    <string name="data_title">Lumora · Wi-Fi</string>
+    <string name="data_reading">Reading Wi-Fi totals…</string>
+    <string name="data_unavailable">Wi-Fi totals unavailable on this device</string>
+    <string name="data_totals">%1$s     ↓ %2$s     ↑ %3$s</string>
+    <string name="data_today">Today</string>
+    <string name="data_month">This month</string>
+    <string name="data_delay">Device estimates may lag. Includes local transfers.</string>
+    <string name="data_saver">Data Saver</string>
+    <string name="data_saver_hint">Skip video previews, channel checks and new artwork. Online wallpapers and manual playback stay available.</string>
+    <string name="data_guide">IPTV auto-preview · 2 min max</string>
+    <string name="data_bitrate">Preview quality · %1$d kbps</string>
+    <string name="data_limit">Live TV preview quality</string>
+    <string name="data_limit_hint">Choose a video bitrate limit. Channels without a matching quality show artwork instead.</string>
+    <string name="data_rate">%1$d kbps</string>
+    <string name="data_paused">Data Saver pauses previews</string>
+</resources>

@@ -160,18 +160,12 @@ public class IptvAdapter extends RecyclerView.Adapter<IptvAdapter.Holder> {
             itemView.setTag("channel:" + channel.id);
             title.setText(channel.name);
             availability.setTag(channel.url);
-            availability.setText(R.string.iptv_checking);
-            availability.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.nova_text_dim));
-            com.firestick.aura.launcher.manager.StreamAvailability.checkChannel(channel, reachable -> {
-                if (!channel.url.equals(availability.getTag())) return;
-                if (reachable == null) {
-                    availability.setText(R.string.iptv_not_checked);
-                    return;
-                }
-                availability.setText(reachable ? R.string.iptv_reachable : R.string.iptv_unavailable);
-                availability.setTextColor(ContextCompat.getColor(itemView.getContext(),
-                        reachable ? R.color.state_success : R.color.state_error));
-            });
+            // Home must never open live streams just to draw the recent channels row.
+            Boolean reachable = com.firestick.aura.launcher.manager.StreamAvailability.cached(channel);
+            availability.setText(reachable == null ? R.string.iptv_not_checked
+                    : reachable ? R.string.iptv_reachable : R.string.iptv_unavailable);
+            availability.setTextColor(ContextCompat.getColor(itemView.getContext(),
+                    reachable == null ? R.color.nova_text_dim : reachable ? R.color.state_success : R.color.state_error));
             
             StringBuilder metaText = new StringBuilder();
             if (!channel.category.isEmpty()) {

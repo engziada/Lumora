@@ -51,10 +51,15 @@ public final class GuidePreview {
     private final TextView initials;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable loadArt = this::loadArt;
+    private final Runnable expire = () -> {
+        failed = true; // A guide refresh must not restart an expired channel.
+        stop();
+    };
     private final Runnable autoplay = this::start;
     private ExoPlayer player;
     private IptvChannel channel;
     private boolean allowed, started, failed;
+    private long firstStart = -1;
 
     public GuidePreview(View frame, PreferenceManager preferences) {
         context = frame.getContext();
@@ -86,6 +91,7 @@ public final class GuidePreview {
             return;
         }
         channel = next;
+        firstStart = -1;
         failed = false;
         stop();
         showArt();
@@ -94,6 +100,7 @@ public final class GuidePreview {
 
     /** Stops the stream and returns to the art; the channel stays so it can play again. */
     public void stop() {
+        handler.removeCallbacks(expire);
         handler.removeCallbacks(autoplay);
         started = false;
         if (player != null) {
@@ -159,7 +166,7 @@ public final class GuidePreview {
     }
 
     private void start() {
-        if (channel == null || !allowed || failed || started) return;
+        if (!com.firestick.aura.launcher.manager.AutoTraffic.optional() || channel == null || !allowed || failed || started) return;
         List<String> feeds = new StreamHealth(context).rank(channel.streamUrls);
         if (feeds.isEmpty()) {
             failed = true;
@@ -179,20 +186,33 @@ public final class GuidePreview {
             failed = true;
             return;
         }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (firstStart < 0) firstStart = now;
+        long remaining = com.firestick.aura.launcher.manager.AutoTraffic.guideRemaining(firstStart, now);
+        if (remaining == 0) {
+            failed = true;
+            return;
+        }
         ExoPlayer preview = player();
         started = true;
         playerView.setVisibility(View.VISIBLE);
         preview.setMediaSource(source);
         preview.prepare();
+        handler.postDelayed(expire, remaining);
         preview.play();
     }
 
     private ExoPlayer player() {
         if (player != null) return player;
-        player = new ExoPlayer.Builder(context).build();
+        androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector =
+                new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
+        selector.setParameters(selector.buildUponParameters()
+                .setExceedVideoConstraintsIfNecessary(false));
+        player = new ExoPlayer.Builder(context).setTrackSelector(selector).build();
         player.setVolume(0f);
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setMaxVideoSize(854, 480)
+                .setMaxVideoBitrate(preferences.previewKbps() * 1000)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build());
